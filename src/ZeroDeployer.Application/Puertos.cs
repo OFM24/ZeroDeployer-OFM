@@ -42,12 +42,24 @@ public interface IEstadoCommit
     Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct);
 }
 
+public interface IVariables
+{
+    /// <summary>Las que la aplicación guarda fuera; ninguna si no usa esta opción.</summary>
+    Task<IReadOnlyDictionary<string, string>> ObtenerAsync(Aplicacion app, CancellationToken ct);
+}
+
 public sealed record Contenedor(CommitSha Sha, bool EnMarcha);
 
 public interface IContenedores
 {
     Task<bool> ExisteImagenAsync(Aplicacion app, CommitSha sha, CancellationToken ct);
     Task ConstruirAsync(Aplicacion app, CommitSha sha, string directorio, Action<string> log, CancellationToken ct);
+
+    /// <summary>
+    /// Ejecuta la migración con la imagen de ese commit. Si quedó otra en marcha de antes, espera a que acabe. Si se cancela
+    /// <paramref name="ct"/> no la interrumpe: a medias podría dejar mal la base de datos.
+    /// </summary>
+    Task MigrarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct);
 
     /// <summary>Arranca el color con la imagen de ese commit, sustituyendo los restos que hubiera de ese mismo color.</summary>
     Task ArrancarAsync(Aplicacion app, Color color, CommitSha sha, CancellationToken ct);

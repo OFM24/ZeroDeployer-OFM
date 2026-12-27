@@ -7,7 +7,7 @@ namespace ZeroDeployer.Application;
 /// Despliegue blue-green. Hasta el cambio de tráfico, cualquier fallo se resuelve borrando la versión nueva: la actual no se toca.
 /// Durante el drenaje, si la nueva deja de estar sana, el tráfico vuelve a la anterior.
 /// </summary>
-public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TurnosBuild turnos, TimeProvider reloj, ILogger<Desplegar> log)
+public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, IVariables variables, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TurnosBuild turnos, TimeProvider reloj, ILogger<Desplegar> log)
 {
     private const int FallosParaRevertir = 3;
 
@@ -79,10 +79,24 @@ public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, ICont
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new OperacionException($"El build ha superado los {app.BuildTimeoutMinutos} minutos."); }
             }
 
+            // De aquí en adelante, para la migración y para el contenedor: los dos ven exactamente lo mismo.
+            var externas = await variables.ObtenerAsync(app, ct);
+            if (externas.Count > 0) Anotar($"{externas.Count} variables leídas de AppConfig.");
+            var completa = app.ConVariables(externas);
+            if (app.ComandoMigracion.Count > 0)
+            {
+                if (despliegue.Origen == Origen.Webhook || await EsLaPuntaAsync(app, despliegue.Sha, ct))
+                {
+                    Avanzar(Estado.Migrando);
+                    await contenedores.MigrarAsync(completa, despliegue.Sha, AnotarSalida, ct);
+                }
+                else Anotar("Es un commit anterior: no se ejecuta la migración.");
+            }
+
             var destino = actual?.Otro() ?? Color.Blue;
             Avanzar(Estado.Arrancando, destino);
             nuevo = destino;
-            await contenedores.ArrancarAsync(app, destino, despliegue.Sha, ct);
+            await contenedores.ArrancarAsync(completa, destino, despliegue.Sha, ct);
 
             Avanzar(Estado.Verificando);
             await VerificarAsync(app, destino, Anotar, ct);
@@ -132,8 +146,8 @@ public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, ICont
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            var motivo = ex is OperacionException ? ex.Message : "Error inesperado. Mira el log del servicio.";
-            if (ex is not OperacionException) log.LogError(ex, "{App}: error inesperado en el despliegue {Id}", app.Nombre, despliegue.Id);
+            var motivo = ex is OperacionException or DominioException ? ex.Message : "Error inesperado. Mira el log del servicio.";
+            if (ex is not (OperacionException or DominioException)) log.LogError(ex, "{App}: error inesperado en el despliegue {Id}", app.Nombre, despliegue.Id);
             if (nuevo is { } color) await DescartarAsync(app, color, Anotar, ct);
             Terminar(Estado.Fallido, motivo);
             await ComunicarAsync(app, despliegue, ct);
@@ -173,13 +187,19 @@ public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, ICont
         var shaActivo = activo is { } c ? (await contenedores.BuscarAsync(app, c, ct))?.Sha : null;
         foreach (var despliegue in interrumpidos)
         {
-            var enProduccion = despliegue.Color == activo && despliegue.Sha == shaActivo && despliegue.Estado >= Estado.CambiandoTrafico;
+            var enProduccion = despliegue.Color == activo && despliegue.Sha == shaActivo && despliegue.Estado is Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo;
             var final = enProduccion ? Estado.Completado : despliegue.Estado == Estado.Revirtiendo ? Estado.Revertido : Estado.Cancelado;
             despliegue.Terminar(final, "El servicio se reinició durante el despliegue.", reloj.GetUtcNow().UtcDateTime);
             registro.Guardar(despliegue);
             if (final != Estado.Cancelado) await ComunicarAsync(app, despliegue, ct);
         }
         return interrumpidos.LastOrDefault(d => d.Estado == Estado.Cancelado) is { } ultimo && ultimo == interrumpidos[^1] ? ultimo : null;
+    }
+
+    private async Task<bool> EsLaPuntaAsync(Aplicacion app, CommitSha sha, CancellationToken ct)
+    {
+        try { return await git.PuntaAsync(app, ct) == sha; }
+        catch (OperacionException) when (!ct.IsCancellationRequested) { return false; } // Que GitHub no responda no debe impedir volver atrás.
     }
 
     private async Task ComunicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct)

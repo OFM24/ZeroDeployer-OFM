@@ -23,29 +23,69 @@ public class Docker(IOptions<Opciones> opciones) : IContenedores
         Proceso.ExigirAsync("El build ha fallado", "docker", ["build", "--progress", "plain", "--label", $"{EtiquetaApp}={app.Nombre}",
             "-t", Imagen(app, sha), "-f", Path.Combine(directorio, app.Dockerfile), directorio], ct, log: log);
 
+    public async Task MigrarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct)
+    {
+        const string que = "La migración ha fallado";
+        var nombre = $"zd-{app.Nombre}-migracion";
+        using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limite.CancelAfter(TimeSpan.FromMinutes(app.MigracionTimeoutMinutos));
+        try
+        {
+            if (await BuscarAsync(app, nombre, ct) is { } anterior)
+            {
+                if (anterior.EnMarcha)
+                {
+                    log("Hay una migración en marcha de un despliegue interrumpido: se espera a que acabe.");
+                    await DockerAsync(que, limite.Token, "wait", nombre);
+                }
+                await DockerAsync(que, ct, "rm", "-f", nombre);
+            }
+            await CrearAsync(que, app, nombre, sha, [], app.ComandoMigracion, ct);
+            await Proceso.ExigirAsync(que, "docker", ["start", "--attach", nombre], limite.Token, log: log);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            await DockerAsync(que, ct, "stop", "-t", app.ParadaSegundos.ToString(), nombre);
+            await DockerAsync(que, ct, "rm", "-f", nombre);
+            throw new OperacionException($"La migración ha superado los {app.MigracionTimeoutMinutos} minutos y se ha detenido.");
+        }
+        catch (OperacionException) when (!ct.IsCancellationRequested)
+        {
+            await Proceso.EjecutarAsync("docker", ["rm", "-f", nombre], ct); // Lo que importa es el error original.
+            throw;
+        }
+        await DockerAsync("No se puede borrar el contenedor de la migración", ct, "rm", "-f", nombre);
+    }
+
     public async Task ArrancarAsync(Aplicacion app, Color color, CommitSha sha, CancellationToken ct)
     {
         const string que = "No se puede arrancar el contenedor";
-        var nombre = Nombre(app, color);
         await RetirarAsync(app, color, ct);
+        await CrearAsync(que, app, Nombre(app, color), sha, app.Puerto(color) is { } puerto ? ["-p", $"127.0.0.1:{puerto}:{app.PuertoInterno}"] : [], [], ct);
+        await DockerAsync(que, ct, "start", Nombre(app, color));
+    }
+
+    private async Task CrearAsync(string que, Aplicacion app, string nombre, CommitSha sha, IEnumerable<string> extra, IEnumerable<string> comando, CancellationToken ct)
+    {
         List<string> argumentos = ["create", "--name", nombre, "--network", opciones.Value.Red, "--label", $"{EtiquetaApp}={app.Nombre}", "--label", $"{EtiquetaSha}={sha}",
             "--log-opt", "max-size=10m", "--log-opt", "max-file=3",
             // Con el mismo valor en las dos no puede usar swap: ralentizaría todo el servidor.
-            "--memory", $"{app.MemoriaMb}m", "--memory-swap", $"{app.MemoriaMb}m", "--cpus", app.Cpus.ToString(CultureInfo.InvariantCulture)];
-        if (app.Puerto(color) is { } puerto) argumentos.AddRange(["-p", $"127.0.0.1:{puerto}:{app.PuertoInterno}"]);
+            "--memory", $"{app.MemoriaMb}m", "--memory-swap", $"{app.MemoriaMb}m", "--cpus", app.Cpus.ToString(CultureInfo.InvariantCulture), .. extra];
         foreach (var variable in app.Variables.Keys) argumentos.AddRange(["-e", variable]); // Sin valor: Docker lo toma del entorno.
         argumentos.Add(Imagen(app, sha));
+        argumentos.AddRange(comando);
         await Proceso.ExigirAsync(que, "docker", argumentos, ct, app.Variables);
         foreach (var red in app.Redes) await DockerAsync(que, ct, "network", "connect", red, nombre);
-        await DockerAsync(que, ct, "start", nombre);
     }
 
     public Task ConsolidarAsync(Aplicacion app, Color color, CancellationToken ct) =>
         DockerAsync("No se puede configurar el contenedor", ct, "update", "--restart", "unless-stopped", Nombre(app, color));
 
-    public async Task<Contenedor?> BuscarAsync(Aplicacion app, Color color, CancellationToken ct)
+    public Task<Contenedor?> BuscarAsync(Aplicacion app, Color color, CancellationToken ct) => BuscarAsync(app, Nombre(app, color), ct);
+
+    private static async Task<Contenedor?> BuscarAsync(Aplicacion app, string nombre, CancellationToken ct)
     {
-        var texto = await DockerAsync("No se pueden consultar los contenedores", ct, "ps", "-a", "--filter", $"name=^{Nombre(app, color)}$", "--filter", $"label={EtiquetaApp}={app.Nombre}",
+        var texto = await DockerAsync("No se pueden consultar los contenedores", ct, "ps", "-a", "--filter", $"name=^{nombre}$", "--filter", $"label={EtiquetaApp}={app.Nombre}",
             "--format", $"{{{{.State}}}} {{{{.Label \"{EtiquetaSha}\"}}}}");
         return texto.Split(' ') is [var estado, var sha] ? new(CommitSha.Crear(sha), estado == "running") : null;
     }

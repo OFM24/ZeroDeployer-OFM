@@ -9,7 +9,7 @@ public class DesplegarTests
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
     private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -302,6 +302,52 @@ public class DesplegarTests
         Assert.Empty(_servidor.Publicados);
     }
 
+    private async Task<Despliegue> DesplegarConMigracionAsync(CommitSha sha, Origen origen = Origen.Webhook)
+    {
+        var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
+        await Caso.EjecutarAsync(App with { ComandoMigracion = ["--migrar"], Variables = new Dictionary<string, string> { ["A"] = "local" } }, d, default);
+        return d;
+    }
+
+    [Fact]
+    public async Task Migra_despues_de_construir_y_antes_de_arrancar_con_las_mismas_variables()
+    {
+        _servidor.Punta = A;
+        _servidor.Externas = () => new() { ["A"] = "externa", ["B"] = "secreto" };
+        Assert.Equal(Estado.Completado, (await DesplegarConMigracionAsync(A)).Estado);
+        Assert.Equal(["construir", "migrar", "arrancar Blue"], _servidor.Pasos[..3]);
+        Assert.Equal(("local", "secreto"), (_servidor.VariablesUsadas["A"], _servidor.VariablesUsadas["B"]));
+        Assert.DoesNotContain("secreto", _servidor.Log);
+    }
+
+    [Theory]
+    [InlineData("migración")]
+    [InlineData("AppConfig")]
+    [InlineData("nombre")]
+    public async Task Si_falla_la_migracion_o_AppConfig_no_arranca_nada(string fallo)
+    {
+        await ConBlueEnProduccionAsync();
+        _servidor.Punta = B;
+        if (fallo == "migración") _servidor.AlMigrar = () => throw new OperacionException(fallo);
+        if (fallo == "AppConfig") _servidor.Externas = () => throw new OperacionException(fallo);
+        if (fallo == "nombre") _servidor.Externas = () => new() { ["no válido"] = "x" };
+        var d = await DesplegarConMigracionAsync(B);
+        Assert.Equal(Estado.Fallido, d.Estado);
+        Assert.Contains(fallo, d.Motivo);
+        Assert.DoesNotContain("arrancar Green", _servidor.Pasos);
+        Assert.Equal((Color.Blue, 1), (_servidor.Activo!.Value, _servidor.Contenedores.Count));
+    }
+
+    [Fact]
+    public async Task A_mano_solo_migra_si_es_la_punta_de_la_rama()
+    {
+        _servidor.Punta = B;
+        await DesplegarConMigracionAsync(A, Origen.Manual);
+        Assert.DoesNotContain("migrar", _servidor.Pasos);
+        await DesplegarConMigracionAsync(B, Origen.Manual);
+        Assert.Contains("migrar", _servidor.Pasos);
+    }
+
     [Fact]
     public async Task Los_builds_esperan_su_turno_y_lo_liberan()
     {
@@ -356,7 +402,7 @@ public class DesplegarTests
         foreach (var mala in new[]
         {
             App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 },
+            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { AppConfigUrl = "https://x" }, App with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 },
             App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
         }) Assert.Throws<DominioException>(() => mala.Validar());
     }

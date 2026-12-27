@@ -22,6 +22,10 @@ services:
     image: zerodeployer
     restart: unless-stopped
     depends_on: [proxy]
+    # Para los ${NOMBRE} de aplicaciones.json.
+    env_file:
+      - path: .env
+        required: false
     environment:
       ZeroDeployer__SecretoWebhook: ${SECRETO_WEBHOOK:?define SECRETO_WEBHOOK en .env}
       ZeroDeployer__TokenApi: ${TOKEN_API:?define TOKEN_API en .env}

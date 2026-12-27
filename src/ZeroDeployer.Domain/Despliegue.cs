@@ -18,7 +18,9 @@ public enum Estado
     /// <summary>Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un reinicio.</summary>
     Revirtiendo = 11,
     /// <summary>Antes de construir. Su número no sigue el orden porque los guardados ya usan los demás.</summary>
-    EsperandoTests = 12
+    EsperandoTests = 12,
+    /// <summary>Entre construir y arrancar.</summary>
+    Migrando = 13
 }
 
 public enum Origen
@@ -35,6 +37,9 @@ public class Despliegue
     {
         (Id, Aplicacion, Sha, Origen, Creado) = ($"{ahoraUtc:yyyyMMddHHmmssfff}-{Guid.NewGuid().ToString("N")[..6]}", aplicacion, sha, origen, ahoraUtc);
     }
+
+    private static readonly Estado[] Orden =
+        [Estado.EnCola, Estado.EsperandoTests, Estado.Construyendo, Estado.Migrando, Estado.Arrancando, Estado.Verificando, Estado.CambiandoTrafico, Estado.Drenando];
 
     private Despliegue() { }
 
@@ -59,12 +64,8 @@ public class Despliegue
 
     public void Avanzar(Estado siguiente, Color? color = null)
     {
-        var permitido = siguiente switch
-        {
-            Estado.EsperandoTests => Estado == Estado.EnCola,
-            Estado.Revirtiendo => Estado == Estado.Drenando,
-            _ => siguiente > (Estado == Estado.EsperandoTests ? Estado.EnCola : Estado) && siguiente < Estado.Completado
-        };
+        var (desde, hasta) = (Array.IndexOf(Orden, Estado), Array.IndexOf(Orden, siguiente));
+        var permitido = siguiente == Estado.Revirtiendo ? Estado == Estado.Drenando : desde >= 0 && hasta > desde;
         if (!permitido) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
         (Estado, Color) = (siguiente, color ?? Color);
     }
