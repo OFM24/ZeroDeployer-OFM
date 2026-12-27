@@ -52,6 +52,10 @@ public sealed partial record Aplicacion
     public int ParadaSegundos { get; init; } = 30;
     public int BuildTimeoutMinutos { get; init; } = 15;
 
+    /// <summary>Si la supera, el sistema mata el proceso y Docker lo reinicia. Durante un despliegue hay dos versiones, cada una con su límite.</summary>
+    public int MemoriaMb { get; init; } = 512;
+    public decimal Cpus { get; init; } = 1;
+
     /// <summary>Redes de Docker adicionales, por ejemplo la de su base de datos.</summary>
     public IReadOnlyList<string> Redes { get; init; } = [];
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>();
@@ -70,6 +74,7 @@ public sealed partial record Aplicacion
         Exigir(PuertoBlue is null || PuertoBlue != PuertoGreen, "PuertoBlue y PuertoGreen deben ser distintos: los dos colores conviven");
         Exigir(RutaSalud.StartsWith('/') && !RutaSalud.StartsWith("//"), "RutaSalud: debe empezar por /");
         Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
+        Exigir(MemoriaMb >= 16 && Cpus > 0, "MemoriaMb (mínimo 16) o Cpus no válido");
         // DOCKER_* cambiaría el comportamiento del cliente de Docker que arranca el contenedor.
         Exigir(Variables.Keys.All(v => FormatoVariable().IsMatch(v) && !v.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase)), "Variables: hay un nombre no válido");
         return this;

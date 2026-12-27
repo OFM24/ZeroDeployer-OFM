@@ -23,6 +23,7 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public HashSet<CommitSha> Imagenes { get; } = [];
     public Dictionary<string, Despliegue> Guardados { get; } = [];
     public string Log = "";
+    public int CachesLimpiadas;
     public Color? Activo;
     public CommitSha? Punta;
     public Func<Color, string?> Salud = _ => null;
@@ -59,6 +60,7 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
         return Task.CompletedTask;
     }
     public Task LimpiarImagenesAsync(Aplicacion app, CommitSha enUso, CancellationToken ct) => Task.CompletedTask;
+    public Task LimpiarCacheAsync(CancellationToken ct) { CachesLimpiadas++; return Task.CompletedTask; }
     public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct) => Task.FromResult(Activo);
     public Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct)
     {
@@ -80,6 +82,7 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public IReadOnlyList<Despliegue> Listar(string? aplicacion, int maximo) => [.. Guardados.Values];
     public IReadOnlyList<Despliegue> SinTerminar() => Guardados.Values.Where(d => !d.HaTerminado).ToList();
     public void Anotar(string id, string linea) => Log += linea + "\n";
+    public void AnotarSalida(string id, string linea) => Anotar(id, linea);
     public string LeerLog(string id) => Log;
 
     private sealed class Codigo : ICodigo

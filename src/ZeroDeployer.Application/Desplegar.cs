@@ -7,14 +7,23 @@ namespace ZeroDeployer.Application;
 /// Despliegue blue-green. Hasta el cambio de tráfico, cualquier fallo se resuelve borrando la versión nueva: la actual no se toca.
 /// Durante el drenaje, si la nueva deja de estar sana, el tráfico vuelve a la anterior.
 /// </summary>
-public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TimeProvider reloj, ILogger<Desplegar> log)
+public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TurnosBuild turnos, TimeProvider reloj, ILogger<Desplegar> log)
 {
     private const int FallosParaRevertir = 3;
 
     /// <summary>Si se cancela (el servicio se apaga), queda sin terminar y <see cref="RecuperarAsync"/> lo retoma.</summary>
     public async Task EjecutarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct)
     {
+        await IntentarAsync(app, despliegue, ct);
+        if (despliegue.Estado == Estado.Cancelado) return; // No ha construido nada.
+        try { await contenedores.LimpiarCacheAsync(ct); }
+        catch (OperacionException ex) { log.LogWarning("No se ha podido limpiar la caché de build: {Error}", ex.Message); }
+    }
+
+    private async Task IntentarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct)
+    {
         void Anotar(string linea) => registro.Anotar(despliegue.Id, linea);
+        void AnotarSalida(string linea) => registro.AnotarSalida(despliegue.Id, linea);
         void Avanzar(Estado estado, Color? color = null)
         {
             despliegue.Avanzar(estado, color);
@@ -46,12 +55,13 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
             if (await contenedores.ExisteImagenAsync(app, despliegue.Sha, ct)) Anotar("La imagen ya existe: se reutiliza.");
             else
             {
+                using var turno = await turnos.OcuparAsync(() => Anotar("Esperando a que terminen otros builds."), ct);
                 using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 limite.CancelAfter(TimeSpan.FromMinutes(app.BuildTimeoutMinutos));
                 try
                 {
-                    using var codigo = await git.DescargarAsync(app, despliegue.Sha, Anotar, limite.Token);
-                    await contenedores.ConstruirAsync(app, despliegue.Sha, codigo.Directorio, Anotar, limite.Token);
+                    using var codigo = await git.DescargarAsync(app, despliegue.Sha, AnotarSalida, limite.Token);
+                    await contenedores.ConstruirAsync(app, despliegue.Sha, codigo.Directorio, AnotarSalida, limite.Token);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new OperacionException($"El build ha superado los {app.BuildTimeoutMinutos} minutos."); }
             }

@@ -64,7 +64,7 @@ function subir(version, sana = true, extra = {}) {
 // ---------- Configuración del deployer ----------
 writeFileSync(join(dir, 'aplicaciones.json'), JSON.stringify({ Aplicaciones: [{
   Nombre: APP, Repositorio: 'ofm/demo', Url: 'file:///repos/demo.git', Dominios: ['demo.localhost'], PuertoInterno: 3000, PuertoBlue: BLUE, PuertoGreen: GREEN,
-  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, Variables: { SALUDO: 'hola "mundo" $HOME' }
+  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, MemoriaMb: 200, Cpus: 0.5, Variables: { SALUDO: 'hola "mundo" $HOME' }
 }] }));
 writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
   image: IMAGEN, // Nombre propio: el de siempre es el de una instalación de verdad en este mismo equipo.
@@ -74,7 +74,8 @@ writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
 } } }));
 const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
   SECRETO_WEBHOOK: secreto, TOKEN_API: token, HTTPS: 'false', DOMINIO_WEBHOOK: 'deploy.localhost', RED: PROYECTO, PUERTO_HTTP: String(PROXY), PUERTO_HTTPS: String(HTTPS), PUERTO_API: String(API),
-  AVISOS_WEBHOOK: `http://host.docker.internal:${AVISOS}/`, TELEGRAM_TOKEN: '', TELEGRAM_CHAT: '' } });
+  AVISOS_WEBHOOK: `http://host.docker.internal:${AVISOS}/`, CACHE_BUILD_GB: '0', // La caché es de todo el equipo: una prueba no debe borrarla.
+  TELEGRAM_TOKEN: '', TELEGRAM_CHAT: '' } });
 
 // ---------- Clientes ----------
 function pedir(ruta, { puerto = PROXY, host = 'demo.localhost', metodo = 'GET', cabeceras = {}, cuerpo } = {}) {
@@ -132,6 +133,7 @@ async function trafico() {
   const v1 = subir('v1');
   comprobar((await webhook(v1)).estado === 202, 'acepta el push');
   comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
+  comprobar(docker('inspect', `zd-${APP}-blue`, '--format', '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}') === '209715200 209715200 500000000', 'con sus límites de memoria y CPU');
   comprobar((await pedir('/')).texto === 'v1 hola "mundo" $HOME', 'responde v1 con sus variables de entorno');
 
   console.log('Blue-green con tráfico');

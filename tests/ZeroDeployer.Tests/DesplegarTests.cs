@@ -9,7 +9,7 @@ public class DesplegarTests
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
     private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new RelojRapido(), NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -59,6 +59,7 @@ public class DesplegarTests
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
         Assert.Equal("aviso Fallido", _servidor.Pasos[^1]);
+        Assert.Equal(2, _servidor.CachesLimpiadas); // Los builds de los fallidos también ocupan.
         if (fallo != "build") Assert.Contains("excepción al conectar", _servidor.Log);
     }
 
@@ -247,6 +248,20 @@ public class DesplegarTests
     }
 
     [Fact]
+    public async Task Los_builds_esperan_su_turno_y_lo_liberan()
+    {
+        using var turnos = new TurnosBuild(1);
+        var esperas = 0;
+        var primero = await turnos.OcuparAsync(() => esperas++, default);
+        var segundo = turnos.OcuparAsync(() => esperas++, default);
+        Assert.False(segundo.IsCompleted);
+        primero.Dispose();
+        (await segundo).Dispose();
+        (await turnos.OcuparAsync(() => esperas++, default)).Dispose();
+        Assert.Equal(1, esperas);
+    }
+
+    [Fact]
     public async Task En_la_cola_solo_espera_el_ultimo_commit()
     {
         var cola = new Cola([App], _servidor, TimeProvider.System);
@@ -286,7 +301,7 @@ public class DesplegarTests
         foreach (var mala in new[]
         {
             App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" },
+            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { Cpus = 0 },
             App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
         }) Assert.Throws<DominioException>(() => mala.Validar());
     }

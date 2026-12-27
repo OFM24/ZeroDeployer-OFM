@@ -62,8 +62,17 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | `RutaSalud`, `SaludIntervaloSegundos`, `SaludTimeoutSegundos` | `/health`, `2`, `30` | |
 | `DrenajeSegundos`, `ParadaSegundos` | `30`, `30` | Espera antes del `SIGTERM`, durante la que se puede volver atrás, y margen antes de forzar la parada |
 | `BuildTimeoutMinutos` | `15` | |
+| `MemoriaMb`, `Cpus` | `512`, `1` | Límite de cada contenedor. Si supera la memoria, se reinicia. Durante un despliegue conviven dos |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
+
+## Uso del servidor
+
+En `.env`, para todas las aplicaciones:
+
+- `BUILDS_SIMULTANEOS` (1): los demás builds esperan su turno. Un build no tiene límite propio de memoria.
+- `DESPLIEGUES_CONSERVADOS` (50): historial y logs de cada aplicación. La salida de un build se recorta a 5 MB.
+- `CACHE_BUILD_GB` (10): **la caché de build de Docker es de todo el servidor**, así que también se recorta la de otros builds. No borra imágenes, contenedores ni volúmenes ajenos. Con 0 no se limpia.
 
 ## API
 
