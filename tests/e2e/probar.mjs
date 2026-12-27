@@ -7,7 +7,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const GRUPOS = { trafico, reinicios }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
+const GRUPOS = { trafico, reinicios, reversion }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
 if (!grupo) {
   const correr = (...args) => new Promise(r => {
     let texto = ''; const p = spawn(args[0], args.slice(1), { cwd: raiz });
@@ -42,18 +42,21 @@ mkdirSync(join(dir, 'repos')); mkdirSync(join(dir, 'codigo'));
 writeFileSync(join(dir, 'gitconfig'), '[safe]\n\tdirectory = *\n');
 writeFileSync(join(dir, 'codigo/Dockerfile'), 'FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node","app.js"]\n');
 writeFileSync(join(dir, 'codigo/app.js'), `
-const http = require('http'), { version, sana } = require('./version.json'), inicio = Date.now();
+const http = require('http'), { version, sana, enferma, terca } = require('./version.json'), inicio = Date.now();
+let mala = false;
 console.log('arranca', version);
 const servidor = http.createServer((p, r) => {
-  if (p.url === '/health') { r.statusCode = sana && Date.now() - inicio > 1500 ? 200 : 503; return r.end(); }
+  if (p.url === '/health') { r.statusCode = sana && !mala && Date.now() - inicio > 1500 ? 200 : 503; return r.end(); }
+  if (p.url === '/mala' || enferma) mala = true; // Enferma con la primera visita.
+  if (p.url === '/buena') mala = false;
   setTimeout(() => r.end(version + ' ' + process.env.SALUDO), p.url === '/lenta' ? 3000 : 5);
 }).listen(3000);
-process.on('SIGTERM', () => servidor.close(() => process.exit(0)));
+process.on('SIGTERM', () => terca || servidor.close(() => process.exit(0)));
 `);
 git('init', '-q', '-b', 'main');
 ejecutar('git', ['init', '-q', '--bare', '-b', 'main', join(dir, 'repos/demo.git')]);
-function subir(version, sana = true) {
-  writeFileSync(join(dir, 'codigo/version.json'), JSON.stringify({ version, sana }));
+function subir(version, sana = true, extra = {}) {
+  writeFileSync(join(dir, 'codigo/version.json'), JSON.stringify({ version, sana, ...extra }));
   git('add', '-A'); git('commit', '-q', '-m', version); git('push', '-q', join(dir, 'repos/demo.git'), 'main');
   return git('rev-parse', 'HEAD');
 }
@@ -66,6 +69,7 @@ writeFileSync(join(dir, 'aplicaciones.json'), JSON.stringify({ Aplicaciones: [{
 writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
   image: IMAGEN, // Nombre propio: el de siempre es el de una instalación de verdad en este mismo equipo.
   extra_hosts: ['host.docker.internal:host-gateway'],
+  environment: { ZeroDeployer__VigilanciaSegundos: grupo === 'reversion' ? '1' : '30' },
   volumes: [`${join(dir, 'aplicaciones.json')}:/config/aplicaciones.json:ro`, `${join(dir, 'repos')}:/repos:ro`, `${join(dir, 'gitconfig')}:/root/.gitconfig:ro`]
 } } }));
 const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
@@ -148,8 +152,8 @@ async function trafico() {
   comprobar((await terminado(v6)).estado === 'Fallido', 'v6 fallido');
   comprobar((await pedir('/')).texto.startsWith('v5') && contenedores().length === 1, 'sigue v5 y no quedan restos de v6');
   comprobar((await api(`/despliegues/${(await despliegue(v6)).id}/log`)).includes('arranca v6'), 'los logs de v6 están guardados');
-  await hasta('aviso', async () => avisos.length > 0);
-  comprobar(avisos.length === 1 && avisos[0].sha === v6, 'un aviso, el de v6');
+  await hasta('aviso de v6', async () => avisos.some(a => a.sha === v6));
+  comprobar(avisos.map(a => a.estado).join() === 'Completado,Completado,Completado,Completado,Fallido', 'un aviso por despliegue terminado, y v6 como fallido');
 
   console.log('Volver atrás');
   await webhook(v2); comprobar((await hasta('webhook repetido', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v2 && d.terminado && d; })).estado === 'Cancelado', 'un webhook antiguo repetido no despliega nada');
@@ -176,6 +180,31 @@ async function reinicios() {
   docker('restart', '-t', '2', `${PROYECTO}-proxy-1`);
   await hasta('proxy de vuelta', async () => (await pedir('/')).texto.startsWith('v2'), 15); comprobar(true, 'conserva las rutas');
   const v3 = subir('v3'); await webhook(v3); comprobar((await terminado(v3)).estado === 'Completado', 'y sigue aceptando despliegues');
+}
+
+async function reversion() {
+  const v1 = subir('v1'); await webhook(v1); comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
+  empezarCarga();
+
+  console.log('Versión que enferma con tráfico');
+  const v2 = subir('v2', true, { enferma: true }); await webhook(v2);
+  comprobar((await terminado(v2)).estado === 'Revertido', 'v2 revertido');
+  comprobar((await pedir('/')).texto.startsWith('v1') && contenedores().join() === `zd-${APP}-blue`, 'vuelve a responder v1 y no quedan restos de v2');
+  await hasta('aviso', async () => avisos.some(a => a.sha === v2 && a.estado === 'Revertido')); comprobar(true, 'avisa de la vuelta atrás');
+
+  console.log('Deployer caído a mitad de la vuelta atrás');
+  const v3 = subir('v3', true, { enferma: true, terca: true }); await webhook(v3);
+  await hasta('v3 revirtiéndose', async () => (await despliegue(v3)).estado === 'Revirtiendo');
+  docker('kill', `${PROYECTO}-deployer-1`); docker('start', `${PROYECTO}-deployer-1`);
+  comprobar((await terminado(v3)).estado === 'Revertido', 'al volver termina la vuelta atrás');
+  await espera(2000);
+  comprobar((await api('/despliegues'))[0].sha === v3 && (await pedir('/')).texto.startsWith('v1') && contenedores().length === 1, 'no repite v3: sigue v1, sin restos');
+
+  console.log('Caída después del despliegue');
+  avisos.length = 0; // Con la vigilancia a 1 s, las versiones que han enfermado antes también cuentan como caídas.
+  await pedir('/mala'); await hasta('aviso de caída', async () => avisos.some(a => a.estado === 'Caida')); await espera(3000);
+  await pedir('/buena'); await hasta('aviso de recuperación', async () => avisos.some(a => a.estado === 'Recuperada'));
+  comprobar(avisos.map(a => a.estado).join() === 'Caida,Recuperada', 'un aviso al caer y otro al volver');
 }
 
 let codigo = 0;

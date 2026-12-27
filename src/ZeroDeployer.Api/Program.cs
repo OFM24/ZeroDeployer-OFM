@@ -31,6 +31,7 @@ servicios.AddSingleton<ISondaSalud>(new SondaHttp(new HttpClient(new SocketsHttp
 servicios.AddSingleton<IAvisos>(s => new Avisos(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, s.GetRequiredService<IOptions<Opciones>>(), s.GetRequiredService<ILogger<Avisos>>()));
 servicios.AddSingleton<Cola>(s => new(aplicaciones, s.GetRequiredService<IRegistro>(), s.GetRequiredService<TimeProvider>()));
 servicios.AddSingleton<Desplegar>();
+servicios.AddSingleton<Vigilar>();
 servicios.AddSingleton<SolicitarDespliegue>();
 servicios.AddSingleton(s => new WebhookGitHub(s.GetRequiredService<SolicitarDespliegue>(), s.GetRequiredService<IOptions<Opciones>>().Value.SecretoWebhook));
 servicios.AddHostedService<Trabajador>();

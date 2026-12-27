@@ -45,8 +45,8 @@ public sealed partial record Aplicacion
     public int SaludIntervaloSegundos { get; init; } = 2;
     public int SaludTimeoutSegundos { get; init; } = 30;
 
-    /// <summary>Espera entre el cambio de tráfico y el SIGTERM a la versión antigua.</summary>
-    public int DrenajeSegundos { get; init; } = 12;
+    /// <summary>Espera entre el cambio de tráfico y el SIGTERM a la versión antigua. Mientras dura, se puede volver a ella al instante.</summary>
+    public int DrenajeSegundos { get; init; } = 30;
 
     /// <summary>Margen tras el SIGTERM antes de matar el proceso.</summary>
     public int ParadaSegundos { get; init; } = 30;

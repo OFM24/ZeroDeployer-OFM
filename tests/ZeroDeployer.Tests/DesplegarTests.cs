@@ -9,7 +9,7 @@ public class DesplegarTests
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
     private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, TimeProvider.System, NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new RelojRapido(), NullLogger<Desplegar>.Instance);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -30,12 +30,12 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var respuestas = new Queue<string?>(["no acepta conexiones", null]);
-        _servidor.Salud = respuestas.Dequeue;
+        _servidor.Salud = _ => respuestas.Dequeue();
         var app = App with { SaludTimeoutSegundos = 5 };
         var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
         await Caso.EjecutarAsync(app, d, default);
 
-        Assert.Equal(["construir", "arrancar Green", "salud", "salud", "tráfico a Green", "retirar Blue"], _servidor.Pasos);
+        Assert.Equal(["construir", "arrancar Green", "salud", "salud", "tráfico a Green", "retirar Blue", "aviso Completado"], _servidor.Pasos);
         Assert.Equal((Estado.Completado, (string?)null), (d.Estado, d.Motivo));
         Assert.Equal(Color.Blue, (await DesplegarAsync(C)).Color); // Y vuelta: los colores se alternan.
     }
@@ -49,7 +49,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         if (fallo == "build") _servidor.AlConstruir = () => throw new OperacionException("roto");
-        if (fallo is "salud" or "parado") _servidor.Salud = () => "HTTP 500";
+        if (fallo is "salud" or "parado") _servidor.Salud = _ => "HTTP 500";
         if (fallo == "parado") _servidor.AlArrancar = () => _servidor.Contenedores[Color.Green] = new(B, false);
         if (fallo == "proxy") _servidor.AntesDeCambiar = () => throw new OperacionException("caído");
 
@@ -58,7 +58,7 @@ public class DesplegarTests
         Assert.Equal(Estado.Fallido, d.Estado);
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
-        Assert.Equal("aviso", _servidor.Pasos[^1]);
+        Assert.Equal("aviso Fallido", _servidor.Pasos[^1]);
         if (fallo != "build") Assert.Contains("excepción al conectar", _servidor.Log);
     }
 
@@ -101,6 +101,110 @@ public class DesplegarTests
         await DesplegarAsync(A);
         Assert.DoesNotContain("construir", _servidor.Pasos);
         Assert.Equal(A, _servidor.Contenedores[_servidor.Activo!.Value].Sha);
+    }
+
+    /// <summary>Con drenaje de verdad, y Green sano solo hasta que recibe tráfico.</summary>
+    private async Task<Despliegue> DesplegarUnaQueEnfermaAsync(Func<Color, string?>? salud = null)
+    {
+        await ConBlueEnProduccionAsync();
+        _servidor.Salud = salud ?? (c => c == Color.Green && _servidor.Activo == Color.Green ? "HTTP 500" : null);
+        var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
+        await Caso.EjecutarAsync(App with { DrenajeSegundos = 10 }, d, default);
+        return d;
+    }
+
+    [Fact]
+    public async Task Si_la_nueva_enferma_con_trafico_vuelve_a_la_anterior()
+    {
+        var d = await DesplegarUnaQueEnfermaAsync();
+        Assert.Equal(Estado.Revertido, d.Estado);
+        Assert.Contains("HTTP 500", d.Motivo);
+        Assert.Equal(Color.Blue, _servidor.Activo);
+        Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
+        Assert.Equal(["tráfico a Blue", "retirar Green", "aviso Revertido"], _servidor.Pasos[^3..]);
+        Assert.Contains("excepción al conectar", _servidor.Log);
+    }
+
+    [Fact]
+    public async Task Dos_fallos_sueltos_en_el_drenaje_no_hacen_volver_atras()
+    {
+        var pruebas = 0;
+        // Los dos últimos del drenaje: no se da por buena hasta que vuelve a responder.
+        var d = await DesplegarUnaQueEnfermaAsync(_ => _servidor.Activo == Color.Green && ++pruebas is 3 or 9 or 10 ? "HTTP 500" : null);
+        Assert.Equal((Estado.Completado, (string?)null), (d.Estado, d.Motivo));
+        Assert.Equal(11, pruebas);
+        Assert.Equal([Color.Green], _servidor.Contenedores.Keys);
+    }
+
+    [Theory]
+    [InlineData("anterior enferma")]
+    [InlineData("proxy caído")]
+    public async Task Si_no_se_puede_volver_atras_conserva_las_dos_y_avisa(string problema)
+    {
+        if (problema == "proxy caído") _servidor.AntesDeCambiar = () => { if (_servidor.Activo == Color.Green) throw new OperacionException(problema); };
+        var d = await DesplegarUnaQueEnfermaAsync(c => _servidor.Activo != Color.Green ? null : c == Color.Green ? "HTTP 500" : problema == "anterior enferma" ? problema : null);
+        Assert.Equal(Estado.Completado, d.Estado);
+        Assert.Contains(problema, d.Motivo);
+        Assert.Equal(Color.Green, _servidor.Activo);
+        Assert.Equal(2, _servidor.Contenedores.Count);
+        Assert.Equal("aviso Completado", _servidor.Pasos[^1]);
+    }
+
+    [Theory]
+    [InlineData(Color.Green)] // Se cayó antes de cambiar la ruta.
+    [InlineData(Color.Blue)] // Se cayó después.
+    public async Task Al_reiniciar_a_mitad_de_una_vuelta_atras_la_termina_y_no_repite_el_commit_malo(Color activo)
+    {
+        await ConBlueEnProduccionAsync();
+        var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
+        d.Avanzar(Estado.Drenando, Color.Green);
+        d.Avanzar(Estado.Revirtiendo);
+        _servidor.Guardar(d);
+        _servidor.Contenedores[Color.Green] = new(B, true);
+        _servidor.Activo = activo;
+
+        Assert.Null(await Caso.RecuperarAsync(App, default));
+        Assert.Equal(Estado.Revertido, d.Estado);
+        Assert.Equal(Color.Blue, _servidor.Activo);
+        Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
+    }
+
+    [Fact]
+    public async Task Al_reiniciar_con_la_activa_enferma_conserva_la_otra()
+    {
+        await ConBlueEnProduccionAsync();
+        _servidor.Contenedores[Color.Green] = new(B, true);
+        _servidor.Salud = c => c == Color.Blue ? "HTTP 500" : null;
+        await Caso.RecuperarAsync(App, default);
+        Assert.Equal(2, _servidor.Contenedores.Count);
+    }
+
+    [Fact]
+    public async Task La_vigilancia_avisa_una_vez_al_caer_y_otra_al_volver()
+    {
+        var caso = new Vigilar(_servidor, _servidor, _servidor);
+        await caso.ComprobarAsync(App, default); // Sin desplegar: nada que vigilar.
+        await ConBlueEnProduccionAsync();
+        foreach (var fallo in new[] { null, "x", null, "x", "x", "x", null, null })
+        {
+            _servidor.Salud = _ => fallo;
+            await caso.ComprobarAsync(App, default);
+        }
+        Assert.Equal(["aviso caída", "aviso recuperada"], _servidor.Pasos.Where(p => p != "salud"));
+    }
+
+    [Fact]
+    public void Un_despliegue_solo_se_revierte_despues_de_recibir_trafico()
+    {
+        var d = new Despliegue(App.Nombre, A, Origen.Manual, DateTime.UtcNow);
+        d.Avanzar(Estado.Verificando);
+        Assert.Throws<DominioException>(() => d.Avanzar(Estado.Revirtiendo));
+        Assert.Throws<DominioException>(() => d.Terminar(Estado.Revertido, null, DateTime.UtcNow));
+        d.Avanzar(Estado.Drenando);
+        d.Avanzar(Estado.Revirtiendo);
+        Assert.Throws<DominioException>(() => d.Avanzar(Estado.Drenando));
+        d.Terminar(Estado.Revertido, null, DateTime.UtcNow);
+        Assert.True(d.HaTerminado);
     }
 
     [Fact]

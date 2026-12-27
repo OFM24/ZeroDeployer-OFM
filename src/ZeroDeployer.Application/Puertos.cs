@@ -57,7 +57,10 @@ public interface ISondaSalud
 public interface IAvisos
 {
     /// <summary>No lanza excepciones: no poder avisar no cambia el resultado del despliegue.</summary>
-    Task AvisarFalloAsync(Despliegue despliegue, string detalle);
+    Task AvisarAsync(Despliegue terminado);
+
+    /// <param name="fallo">Null: la aplicación vuelve a responder.</param>
+    Task AvisarSaludAsync(Aplicacion app, string? fallo);
 }
 
 public interface IRegistro

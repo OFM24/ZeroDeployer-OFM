@@ -11,7 +11,8 @@ Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-gr
 5. **Comprueba** la ruta de salud cada 2 s durante 30 s como máximo. Solo vale un `200`.
    - Si falla, guarda los logs, borra Green y avisa. Blue no se ha tocado.
 6. **Cambia el tráfico** en caliente con la API de Caddy, en una sola operación.
-7. **Drena**: espera 12 s, envía `SIGTERM` a Blue y lo borra.
+7. **Drena**: espera 30 s, envía `SIGTERM` a Blue y lo borra.
+   - Si Green falla tres comprobaciones seguidas en ese tiempo, el tráfico vuelve a Blue, Green se borra y se avisa.
 
 En el siguiente despliegue los colores se intercambian. Los tiempos se ajustan por aplicación.
 
@@ -59,7 +60,7 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | `PuertoInterno` | `8080` | Donde escucha la aplicación dentro del contenedor |
 | `PuertoBlue`, `PuertoGreen` | | Publican cada color en `127.0.0.1` para mirarlo desde el servidor. El tráfico no pasa por ellos |
 | `RutaSalud`, `SaludIntervaloSegundos`, `SaludTimeoutSegundos` | `/health`, `2`, `30` | |
-| `DrenajeSegundos`, `ParadaSegundos` | `12`, `30` | Espera antes del `SIGTERM`, y margen antes de forzar la parada |
+| `DrenajeSegundos`, `ParadaSegundos` | `30`, `30` | Espera antes del `SIGTERM`, durante la que se puede volver atrás, y margen antes de forzar la parada |
 | `BuildTimeoutMinutos` | `15` | |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
@@ -85,6 +86,8 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
 - **Qué color está activo lo dice Caddy**, no un fichero propio que podría contradecirlo.
 - **Si el deployer se cae a mitad**, al volver borra lo que quedó a medias y repite el despliegue.
+- **La vuelta atrás automática solo cubre el drenaje.** Después, la versión anterior ya no existe: cada 30 s se comprueba la activa y se avisa si cae y cuando vuelve, sin tocar nada.
+- **La vuelta atrás no deshace la base de datos.**
 - **Un webhook repetido no puede devolver un commit antiguo:** solo se despliega si es la punta de la rama.
 
 ## Seguridad
@@ -102,4 +105,4 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`). GitHub Actions ejecuta las dos cosas en cada PR.
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`). GitHub Actions ejecuta las dos cosas en cada PR.

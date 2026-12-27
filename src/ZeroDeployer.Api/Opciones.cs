@@ -23,11 +23,17 @@ public class Opciones
     /// <summary>Red de Docker que comparten el proxy, este servicio y las aplicaciones.</summary>
     public string Red { get; set; } = "zerodeployer";
     public int ImagenesConservadas { get; set; } = 5;
+
+    /// <summary>Cada cuánto se comprueba la versión que está en producción.</summary>
+    [Range(1, 3600)] public int VigilanciaSegundos { get; set; } = 30;
     public OpcionesAvisos Avisos { get; set; } = new();
 }
 
 public class OpcionesAvisos
 {
+    /// <summary>Con false solo se avisa de los problemas.</summary>
+    public bool Correctos { get; set; } = true;
+
     /// <summary>Recibe un POST con JSON.</summary>
     public string? Webhook { get; set; }
     public string? TelegramToken { get; set; }

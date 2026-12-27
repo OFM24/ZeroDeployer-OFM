@@ -3,6 +3,18 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Tests;
 
+/// <summary>Las esperas acaban al momento, pero para el código ha pasado su tiempo.</summary>
+public class RelojRapido : TimeProvider
+{
+    private long _adelanto;
+    public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _adelanto);
+    public override ITimer CreateTimer(TimerCallback aviso, object? estado, TimeSpan espera, TimeSpan periodo)
+    {
+        Interlocked.Add(ref _adelanto, (long)(espera.TotalSeconds * TimestampFrequency));
+        return base.CreateTimer(aviso, estado, TimeSpan.Zero, periodo);
+    }
+}
+
 /// <summary>Servidor simulado: anota en <see cref="Pasos"/> lo que se le pide, en orden.</summary>
 public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
 {
@@ -13,7 +25,7 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public string Log = "";
     public Color? Activo;
     public CommitSha? Punta;
-    public Func<string?> Salud = () => null;
+    public Func<Color, string?> Salud = _ => null;
     public Action AlConstruir = () => { };
     public Action AlArrancar = () => { };
     public Action AntesDeCambiar = () => { };
@@ -59,9 +71,10 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public Task<string?> ProbarAsync(Aplicacion app, Color color, CancellationToken ct)
     {
         Pasos.Add("salud");
-        return Task.FromResult(Salud());
+        return Task.FromResult(Salud(color));
     }
-    public Task AvisarFalloAsync(Despliegue despliegue, string detalle) { Pasos.Add("aviso"); return Task.CompletedTask; }
+    public Task AvisarAsync(Despliegue terminado) { Pasos.Add($"aviso {terminado.Estado}"); return Task.CompletedTask; }
+    public Task AvisarSaludAsync(Aplicacion app, string? fallo) { Pasos.Add(fallo is null ? "aviso recuperada" : "aviso caída"); return Task.CompletedTask; }
     public void Guardar(Despliegue d) => Guardados[d.Id] = d;
     public Despliegue? Obtener(string id) => Guardados.GetValueOrDefault(id);
     public IReadOnlyList<Despliegue> Listar(string? aplicacion, int maximo) => [.. Guardados.Values];
