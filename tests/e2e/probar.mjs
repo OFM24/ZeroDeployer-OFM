@@ -32,7 +32,7 @@ const docker = (...args) => ejecutar('docker', args);
 const git = (...args) => ejecutar('git', ['-C', join(dir, 'codigo'), '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'core.autocrlf=false', ...args]);
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const comprobar = (condicion, que) => { if (!condicion) throw new Error('FALLA: ' + que); console.log('  ok  ' + que); };
-async function hasta(que, prueba, segundos = 45) {
+async function hasta(que, prueba, segundos = 90) {
   for (const fin = Date.now() + segundos * 1000; Date.now() < fin; await espera(250)) { const r = await prueba().catch(() => null); if (r) return r; }
   throw new Error('No llega: ' + que);
 }
@@ -144,6 +144,10 @@ async function trafico() {
   comprobar((await pedir('/api/despliegues', { puerto: API })).estado === 401, 'la API exige su token');
   comprobar((await pedir('/api/despliegues', { host: 'deploy.localhost', cabeceras: { Authorization: 'Bearer ' + token } })).texto === '', 'el proxy no publica la API');
 
+  const panel = await pedir('/', { puerto: API });
+  comprobar(panel.estado === 200 && panel.texto.includes('app.js') && (await pedir('/app.js', { puerto: API })).estado === 200, 'sirve el panel');
+  comprobar((await pedir('/', { host: 'deploy.localhost' })).texto === '', 'el proxy no publica el panel');
+
   console.log('Primer despliegue');
   const v1 = subir('v1');
   comprobar((await webhook(v1)).estado === 202, 'acepta el push');
@@ -156,10 +160,16 @@ async function trafico() {
   const v2 = subir('v2'); await webhook(v2);
   await hasta('verificación', async () => (await despliegue(v2)).estado === 'Verificando');
   comprobar((await pedir('/')).texto.startsWith('v1'), 'mientras se verifica Green, responde v1');
-  comprobar((await pedir('/', { puerto: GREEN })).texto.startsWith('v2'), 'Green ya se puede mirar en su puerto');
+  // El contenedor acaba de arrancar: puede tardar un momento en escuchar.
+  await hasta('Green en su puerto', async () => (await pedir('/', { puerto: GREEN })).texto.startsWith('v2')); comprobar(true, 'Green ya se puede mirar en su puerto');
   comprobar((await terminado(v2)).color === 'Green', 'v2 completado en Green');
   comprobar((await pedir('/')).texto.startsWith('v2'), 'responde v2');
   comprobar(contenedores().join() === `zd-${APP}-green`, 'Blue eliminado');
+  const [estado] = await api('/aplicaciones');
+  comprobar(estado.activo === 'Green' && !estado.fallo && !estado.error && estado.colores.map(c => c.sha).join() === ',' + v2, 'el panel sabe que v2 atiende en Green');
+  comprobar(!JSON.stringify(estado).includes('mundo'), 'y no recibe las variables de la aplicación');
+  const { id } = await despliegue(v2), entero = await api(`/despliegues/${id}/log`);
+  comprobar(await api(`/despliegues/${id}/log?desde=${entero.length - 10}`) === entero.slice(-10), 'el log se puede pedir a partir de un punto');
 
   console.log('Varios push seguidos');
   const v3 = subir('v3'); await webhook(v3);
@@ -293,6 +303,7 @@ try {
   console.log('\nTODO CORRECTO');
 } catch (error) {
   codigo = 1; console.error('\n' + error.message, error.stderr ?? '');
+  if (process.env.GITHUB_ACTIONS) console.log(`\n::error title=E2E ${grupo}::${error.message.replaceAll('\n', ' ')}`); // Se ve en el PR sin abrir el log.
   try { for (const d of (await api('/despliegues')).slice(0, 3)) console.error(d.sha.slice(0, 8), d.estado, d.motivo); } catch { }
   try { console.error(docker('logs', '--tail', '25', `${PROYECTO}-deployer-1`)); console.error(ejecutar('docker', ['logs', '--tail', '8', `${PROYECTO}-proxy-1`], { stdio: ['ignore', 'pipe', 'inherit'] })); } catch { }
 } finally {

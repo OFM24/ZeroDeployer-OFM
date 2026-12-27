@@ -32,6 +32,12 @@ curl -X POST -H "Authorization: Bearer $TOKEN_API" http://localhost:9000/api/apl
 
 Tras cambiar `aplicaciones.json` o `.env`, ejecuta `docker compose up -d --force-recreate deployer` (`restart` no relee `.env`). Las variables nuevas se aplican en el siguiente despliegue.
 
+## Panel
+
+Ábrelo en `http://localhost:9000` y entra con `TOKEN_API`. Muestra qué color recibe el tráfico en cada aplicación, si responde, el historial y el log de cada despliegue en directo. También despliega la rama o un commit concreto, y vuelve a una versión anterior.
+
+Solo escucha en el propio servidor. Desde otro equipo, abre antes un túnel: `ssh -L 9000:localhost:9000 usuario@servidor`.
+
 ## Qué necesita una aplicación
 
 - Un `Dockerfile` en el repositorio.
@@ -109,12 +115,13 @@ En `.env`, para todas las aplicaciones:
 
 ## API
 
-En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publica el webhook.
+En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publica el webhook: ni la API ni el panel.
 
 | Ruta | Uso |
 | --- | --- |
+| `GET /api/aplicaciones` | Color activo, versión de cada color y salud |
 | `GET /api/despliegues?aplicacion=` | Los 50 últimos |
-| `GET /api/despliegues/{id}`, `GET …/{id}/log` | Detalle, y log con el build y los errores |
+| `GET /api/despliegues/{id}`, `GET …/{id}/log` | Detalle, y log con el build y los errores. Con `?desde=`, solo a partir de ese carácter |
 | `POST /api/aplicaciones/{nombre}/desplegar?sha=` | Despliega la rama o, con `sha`, vuelve a ese commit. Si su imagen se conserva (las 5 últimas), no se reconstruye |
 
 ## Arquitectura
@@ -122,8 +129,8 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 | Proyecto | Contenido | Depende de |
 | --- | --- | --- |
 | `ZeroDeployer.Domain` | `Aplicacion`, `CommitSha` y `Despliegue` con sus estados | Nada |
-| `ZeroDeployer.Application` | `SolicitarDespliegue`, `Cola`, `Desplegar` y los puertos | `Domain` |
-| `ZeroDeployer.Api` | Entrada web y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
+| `ZeroDeployer.Application` | `SolicitarDespliegue`, `ConsultarAplicaciones`, `Cola`, `Desplegar` y los puertos | `Domain` |
+| `ZeroDeployer.Api` | Entrada web, panel (`wwwroot`, sin dependencias ni compilación) y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
 
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
 - **El destino del tráfico es un fichero que Caddy lee en cada petición**, en el volumen que comparte con el deployer. Es la única fuente de verdad sobre qué color está activo.
