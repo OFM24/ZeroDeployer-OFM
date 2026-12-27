@@ -1,0 +1,73 @@
+using ZeroDeployer.Domain;
+
+namespace ZeroDeployer.Application;
+
+/// <summary>Fallo esperable de una herramienta externa (git, Docker, proxy). El mensaje se puede enviar en un aviso.</summary>
+public class OperacionException(string mensaje, Exception? causa = null) : Exception(mensaje, causa);
+
+public interface IGit
+{
+    /// <summary>Último commit de la rama configurada.</summary>
+    Task<CommitSha> PuntaAsync(Aplicacion app, CancellationToken ct);
+
+    /// <summary>Descarga el commit en un directorio temporal, que se borra al liberarlo.</summary>
+    Task<ICodigo> DescargarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct);
+}
+
+public interface ICodigo : IDisposable
+{
+    string Directorio { get; }
+}
+
+public sealed record Contenedor(CommitSha Sha, bool EnMarcha);
+
+public interface IContenedores
+{
+    Task<bool> ExisteImagenAsync(Aplicacion app, CommitSha sha, CancellationToken ct);
+    Task ConstruirAsync(Aplicacion app, CommitSha sha, string directorio, Action<string> log, CancellationToken ct);
+
+    /// <summary>Arranca el color con la imagen de ese commit, sustituyendo los restos que hubiera de ese mismo color.</summary>
+    Task ArrancarAsync(Aplicacion app, Color color, CommitSha sha, CancellationToken ct);
+
+    /// <summary>A partir de aquí Docker lo reinicia si se cae. Antes no, para que un arranque fallido no se disimule.</summary>
+    Task ConsolidarAsync(Aplicacion app, Color color, CancellationToken ct);
+    Task<Contenedor?> BuscarAsync(Aplicacion app, Color color, CancellationToken ct);
+    Task<string> LogsAsync(Aplicacion app, Color color, CancellationToken ct);
+
+    /// <summary>SIGTERM, espera a que termine y lo borra. No falla si no existe.</summary>
+    Task RetirarAsync(Aplicacion app, Color color, CancellationToken ct);
+
+    /// <summary>Conserva las imágenes más recientes, para poder volver a ellas sin construir.</summary>
+    Task LimpiarImagenesAsync(Aplicacion app, CommitSha enUso, CancellationToken ct);
+}
+
+public interface IProxy
+{
+    /// <summary>Color que recibe el tráfico, o null si la aplicación aún no tiene ruta. Es la única fuente de verdad.</summary>
+    Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct);
+    Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct);
+}
+
+public interface ISondaSalud
+{
+    /// <summary>Null si ha respondido 200; si no, qué ha pasado.</summary>
+    Task<string?> ProbarAsync(Aplicacion app, Color color, CancellationToken ct);
+}
+
+public interface IAvisos
+{
+    /// <summary>No lanza excepciones: no poder avisar no cambia el resultado del despliegue.</summary>
+    Task AvisarFalloAsync(Despliegue despliegue, string detalle);
+}
+
+public interface IRegistro
+{
+    void Guardar(Despliegue despliegue);
+    Despliegue? Obtener(string id);
+
+    /// <summary>Del más reciente al más antiguo.</summary>
+    IReadOnlyList<Despliegue> Listar(string? aplicacion, int maximo);
+    IReadOnlyList<Despliegue> SinTerminar();
+    void Anotar(string id, string linea);
+    string LeerLog(string id);
+}

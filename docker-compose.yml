@@ -1,0 +1,50 @@
+# Copia .env.example a .env y aplicaciones.example.json a aplicaciones.json, y rellénalos antes de arrancar.
+name: zerodeployer
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # --resume recupera las rutas guardadas; caddy.json solo cuenta la primera vez.
+    command: ["caddy", "run", "--config", "/etc/caddy/caddy.json", "--resume"]
+    environment:
+      CADDY_ADMIN: unix//run/caddy/admin.sock
+    ports:
+      - "${PUERTO_HTTP:-80}:80"
+      - "${PUERTO_HTTPS:-443}:443"
+    volumes:
+      - ./caddy.json:/etc/caddy/caddy.json:ro
+      - caddy-socket:/run/caddy
+      - caddy-datos:/data
+      - caddy-config:/config
+    networks: [zerodeployer]
+  deployer:
+    build: .
+    image: zerodeployer
+    restart: unless-stopped
+    depends_on: [proxy]
+    environment:
+      ZeroDeployer__SecretoWebhook: ${SECRETO_WEBHOOK:?define SECRETO_WEBHOOK en .env}
+      ZeroDeployer__TokenApi: ${TOKEN_API:?define TOKEN_API en .env}
+      ZeroDeployer__Dominio: ${DOMINIO_WEBHOOK:-}
+      ZeroDeployer__Red: ${RED:-zerodeployer}
+      ZeroDeployer__Https: ${HTTPS:-true}
+      ZeroDeployer__Avisos__Webhook: ${AVISOS_WEBHOOK:-}
+      ZeroDeployer__Avisos__TelegramToken: ${TELEGRAM_TOKEN:-}
+      ZeroDeployer__Avisos__TelegramChat: ${TELEGRAM_CHAT:-}
+    ports:
+      - "127.0.0.1:${PUERTO_API:-9000}:8080"
+    volumes:
+      # Quien controla este socket controla el servidor entero.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./aplicaciones.json:/config/aplicaciones.json:ro
+      - caddy-socket:/run/caddy
+      - datos:/datos
+    networks: [zerodeployer]
+networks:
+  zerodeployer:
+    name: ${RED:-zerodeployer}
+volumes:
+  caddy-socket:
+  caddy-datos:
+  caddy-config:
+  datos:

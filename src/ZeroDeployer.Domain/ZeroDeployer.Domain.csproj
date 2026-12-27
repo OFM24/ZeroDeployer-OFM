@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sin dependencias a propósito: el dominio no conoce Docker, git ni la web. Un test lo comprueba. -->
+</Project>

@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+.idea/
+.vscode/
+*.user
+TestResults/
+.env
+# Lleva las variables de entorno de las aplicaciones, con sus secretos.
+aplicaciones.json
