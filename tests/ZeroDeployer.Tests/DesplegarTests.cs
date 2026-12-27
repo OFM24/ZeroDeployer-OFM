@@ -173,6 +173,7 @@ public class DesplegarTests
     [InlineData("--upload-pack=xxxxxxxxxxxxxxxxxxxxxxxxxx")]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
     [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")] // 50: ni SHA-1 ni SHA-256.
     public void Un_commit_no_valido_no_se_puede_crear(string? texto) => Assert.Throws<DominioException>(() => CommitSha.Crear(texto));
 
     [Fact]
