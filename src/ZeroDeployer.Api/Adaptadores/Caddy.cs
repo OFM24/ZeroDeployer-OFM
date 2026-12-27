@@ -8,18 +8,22 @@ using ZeroDeployer.Domain;
 namespace ZeroDeployer.Api.Adaptadores;
 
 /// <summary>
-/// Cambia rutas en caliente con la API de Caddy. Va por un socket Unix y no por la red, porque las aplicaciones
+/// Cambia el tráfico sin recargar Caddy: cada ruta lee su destino de un fichero compartido en cada petición. Una recarga corta
+/// las conexiones nuevas que llegan en ese instante, así que solo se usa para crear una ruta o cambiar sus dominios. La API va por un socket Unix y no por la red, porque las aplicaciones
 /// desplegadas comparten red con el proxy y podrían reconfigurarlo.
 /// </summary>
 public sealed class Caddy : IProxy, IDisposable
 {
     private const string Servidor = "config/apps/http/servers/apps";
     private readonly HttpClient _http;
+    private readonly string _destinos;
     private readonly Opciones _opciones;
 
     public Caddy(IOptions<Opciones> opciones)
     {
         _opciones = opciones.Value;
+        // Junto al socket: es lo que comparten los dos contenedores, con la misma ruta en ambos.
+        _destinos = Path.GetDirectoryName(_opciones.SocketCaddy)!.Replace('\\', '/') + "/destinos";
         _http = new HttpClient(new SocketsHttpHandler
         {
             ConnectCallback = async (_, ct) =>
@@ -49,7 +53,8 @@ public sealed class Caddy : IProxy, IDisposable
 
     public async Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct)
     {
-        var destino = (await LeerAsync("id/" + Id(app.Nombre), ct))?["handle"]?[0]?["upstreams"]?[0]?["dial"]?.GetValue<string>();
+        var destino = Destino(await LeerAsync("id/" + Id(app.Nombre), ct));
+        if (destino == EnFichero(Id(app.Nombre))) destino = File.Exists(Fichero(Id(app.Nombre))) ? await File.ReadAllTextAsync(Fichero(Id(app.Nombre)), ct) : null;
         foreach (var color in Enum.GetValues<Color>())
             if (destino?.StartsWith(Docker.Nombre(app, color) + ":", StringComparison.Ordinal) == true) return color;
         return null;
@@ -60,6 +65,9 @@ public sealed class Caddy : IProxy, IDisposable
 
     // El prefijo separa las aplicaciones de la ruta propia: ningún nombre de aplicación contiene "_".
     private static string Id(string nombre) => "zd_" + nombre;
+    private string Fichero(string id) => $"{_destinos}/{id}";
+    private string EnFichero(string id) => $"{{file.{Fichero(id)}}}";
+    private static string? Destino(JsonNode? ruta) => ruta?["handle"]?[0]?["upstreams"]?[0]?["dial"]?.GetValue<string>();
 
     private async Task GuardarRutaAsync(string nombre, IReadOnlyList<string> dominios, string destino, string? ruta, CancellationToken ct)
     {
@@ -69,11 +77,27 @@ public sealed class Caddy : IProxy, IDisposable
         var nueva = new JsonObject
         {
             ["@id"] = id, ["match"] = new JsonArray(condicion), ["terminal"] = true,
-            ["handle"] = new JsonArray(new JsonObject { ["handler"] = "reverse_proxy", ["upstreams"] = new JsonArray(new JsonObject { ["dial"] = destino }) })
+            ["handle"] = new JsonArray(new JsonObject { ["handler"] = "reverse_proxy", ["upstreams"] = new JsonArray(new JsonObject { ["dial"] = EnFichero(id) }) })
         };
-        // Una sola operación atómica: no hay un instante sin ruta. Caddy la guarda en disco y la recupera al reiniciar.
-        if (await LeerAsync("id/" + id, ct) is null) await EnviarAsync(HttpMethod.Post, Servidor + "/routes", nueva, ct);
-        else await EnviarAsync(HttpMethod.Patch, "id/" + id, nueva, ct);
+        var actual = await LeerAsync("id/" + id, ct);
+        // Si la ruta ya lee el fichero, escribirlo es el cambio de tráfico: va lo último. Si no, tiene que existir antes que ella.
+        var yaLeeElFichero = Destino(actual) == EnFichero(id);
+        if (!yaLeeElFichero) Escribir(id, destino);
+        // Caddy guarda las rutas en disco y las recupera al reiniciar.
+        if (actual is null) await EnviarAsync(HttpMethod.Post, Servidor + "/routes", nueva, ct);
+        else if (!JsonNode.DeepEquals(actual, nueva)) await EnviarAsync(HttpMethod.Patch, "id/" + id, nueva, ct);
+        if (yaLeeElFichero) Escribir(id, destino);
+    }
+
+    private void Escribir(string id, string destino)
+    {
+        try
+        {
+            Directory.CreateDirectory(_destinos);
+            File.WriteAllText(Fichero(id) + ".tmp", destino);
+            File.Move(Fichero(id) + ".tmp", Fichero(id), overwrite: true); // Atómico: ninguna petición lo encuentra a medias.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new OperacionException("No se puede escribir el destino del tráfico: " + ex.Message, ex); }
     }
 
     private async Task<JsonNode?> LeerAsync(string ruta, CancellationToken ct)

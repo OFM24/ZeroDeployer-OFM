@@ -10,7 +10,7 @@ Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-gr
 4. **Arranca Green** con sus variables de entorno, sin tráfico público.
 5. **Comprueba** la ruta de salud cada 2 s durante 30 s como máximo. Solo vale un `200`.
    - Si falla, guarda los logs, borra Green y avisa. Blue no se ha tocado.
-6. **Cambia el tráfico** en caliente con la API de Caddy, en una sola operación.
+6. **Cambia el tráfico** en una sola operación y sin recargar Caddy, que cortaría las conexiones que llegan en ese momento.
 7. **Drena**: espera 30 s, envía `SIGTERM` a Blue y lo borra.
    - Si Green falla tres comprobaciones seguidas en ese tiempo, el tráfico vuelve a Blue, Green se borra y se avisa.
 
@@ -84,7 +84,8 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 | `ZeroDeployer.Api` | Entrada web y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
 
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
-- **Qué color está activo lo dice Caddy**, no un fichero propio que podría contradecirlo.
+- **El destino del tráfico es un fichero que Caddy lee en cada petición**, en el volumen que comparte con el deployer. Es la única fuente de verdad sobre qué color está activo.
+- **Caddy solo se recarga al crear una aplicación o cambiar sus dominios.** En ese instante puede cortarse alguna conexión nueva, también de otras aplicaciones.
 - **Si el deployer se cae a mitad**, al volver borra lo que quedó a medias y repite el despliegue.
 - **La vuelta atrás automática solo cubre el drenaje.** Después, la versión anterior ya no existe: cada 30 s se comprueba la activa y se avisa si cae y cuando vuelve, sin tocar nada.
 - **La vuelta atrás no deshace la base de datos.**

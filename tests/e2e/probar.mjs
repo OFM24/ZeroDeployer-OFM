@@ -79,7 +79,8 @@ const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f'
 // ---------- Clientes ----------
 function pedir(ruta, { puerto = PROXY, host = 'demo.localhost', metodo = 'GET', cabeceras = {}, cuerpo } = {}) {
   return new Promise((bien, mal) => {
-    const p = http.request({ host: '127.0.0.1', port: puerto, path: ruta, method: metodo, headers: { Host: host, ...cabeceras }, timeout: 15000 }, r => {
+    const p = http.request({ host: '127.0.0.1', port: puerto, path: ruta, method: metodo, agent: ruta === '/lenta' ? undefined : false, // Unas reutilizan la conexión y otras abren una nueva: se cortan por motivos distintos.
+      headers: { Host: host, ...cabeceras }, timeout: 15000 }, r => {
       let texto = ''; r.on('data', t => texto += t); r.on('end', () => bien({ estado: r.statusCode, texto })); r.on('error', mal);
     });
     p.on('error', mal); p.on('timeout', () => p.destroy(new Error('timeout'))); p.end(cuerpo);
@@ -118,6 +119,9 @@ async function terminarCarga() {
 }
 
 // ---------- Grupos ----------
+// Recargar Caddy corta conexiones nuevas, pero tan pocas que el tráfico de prueba no siempre lo detecta.
+const recargas = () => ejecutar('docker', ['exec', `${PROYECTO}-proxy-1`, 'stat', '-c', '%Y %s', '/config/caddy/autosave.json']);
+
 async function trafico() {
   console.log('Seguridad');
   comprobar((await webhook('a'.repeat(40), 'sha256=' + '0'.repeat(64))).estado === 401, 'rechaza una firma falsa');
@@ -131,7 +135,7 @@ async function trafico() {
   comprobar((await pedir('/')).texto === 'v1 hola "mundo" $HOME', 'responde v1 con sus variables de entorno');
 
   console.log('Blue-green con tráfico');
-  empezarCarga();
+  empezarCarga(); const recarga = recargas();
   const v2 = subir('v2'); await webhook(v2);
   await hasta('verificación', async () => (await despliegue(v2)).estado === 'Verificando');
   comprobar((await pedir('/')).texto.startsWith('v1'), 'mientras se verifica Green, responde v1');
@@ -160,6 +164,7 @@ async function trafico() {
   await api(`/aplicaciones/${APP}/desplegar?sha=${v2}`, 'POST');
   await hasta('v2 de nuevo', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v2 && d.estado === 'Completado'; });
   comprobar((await pedir('/')).texto.startsWith('v2'), 'a mano sí: responde v2 otra vez');
+  comprobar(recargas() === recarga, 'ningún cambio de tráfico ha recargado el proxy');
 }
 
 async function reinicios() {
