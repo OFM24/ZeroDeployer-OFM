@@ -1,14 +1,32 @@
-// Prueba de extremo a extremo con Docker real: node tests/e2e/probar.mjs
-// Usa nombres, red y puertos propios, y borra al terminar todo lo que crea.
-import { execFileSync } from 'node:child_process';
+// Prueba de extremo a extremo con Docker real: node tests/e2e/probar.mjs [grupo]
+// Sin grupo los lanza todos a la vez: cada uno tiene su deployer, su proxy, su red y sus puertos, y borra al terminar todo lo que crea.
+import { execFileSync, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const raiz = join(import.meta.dirname, '../..'), dir = mkdtempSync(join(tmpdir(), 'zd-e2e-'));
-const APP = 'zd-e2e-demo', PROXY = 8180, API = 9180, AVISOS = 9181, secreto = randomBytes(32).toString('hex'), token = randomBytes(32).toString('hex');
+const GRUPOS = { trafico, reinicios }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
+if (!grupo) {
+  const correr = (...args) => new Promise(r => {
+    let texto = ''; const p = spawn(args[0], args.slice(1), { cwd: raiz });
+    p.stdout.on('data', t => texto += t); p.stderr.on('data', t => texto += t); p.on('error', e => r({ codigo: 1, texto: e.message })); p.on('close', codigo => r({ codigo, texto }));
+  });
+  const imagen = await correr('docker', 'build', '-q', '-t', IMAGEN, '.');
+  if (imagen.codigo) { console.error(imagen.texto); process.exit(1); }
+  const resultados = await Promise.all(Object.keys(GRUPOS).map(async nombre => {
+    const r = await correr(process.execPath, import.meta.filename, nombre, '--sin-build');
+    console.log(`\n######## ${nombre}: ${r.codigo ? 'FALLA' : 'correcto'}\n${r.texto.trim()}`);
+    return r.codigo;
+  }));
+  await correr('docker', 'rmi', IMAGEN);
+  process.exit(resultados.some(Boolean) ? 1 : 0);
+}
+if (!GRUPOS[grupo]) { console.error('Grupos: ' + Object.keys(GRUPOS).join(', ')); process.exit(1); }
+
+const n = Object.keys(GRUPOS).indexOf(grupo) * 10, PROYECTO = 'zd-e2e-' + grupo, dir = mkdtempSync(join(tmpdir(), 'zd-e2e-'));
+const APP = PROYECTO + '-demo', PROXY = 8180 + n, BLUE = PROXY + 1, GREEN = PROXY + 2, HTTPS = PROXY + 3, API = 9180 + n, AVISOS = API + 1, secreto = randomBytes(32).toString('hex'), token = randomBytes(32).toString('hex');
 const ejecutar = (programa, args, opciones = {}) => execFileSync(programa, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opciones }).trim();
 const docker = (...args) => ejecutar('docker', args);
 const git = (...args) => ejecutar('git', ['-C', join(dir, 'codigo'), '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'core.autocrlf=false', ...args]);
@@ -42,15 +60,16 @@ function subir(version, sana = true) {
 
 // ---------- Configuración del deployer ----------
 writeFileSync(join(dir, 'aplicaciones.json'), JSON.stringify({ Aplicaciones: [{
-  Nombre: APP, Repositorio: 'ofm/demo', Url: 'file:///repos/demo.git', Dominios: ['demo.localhost'], PuertoInterno: 3000, PuertoBlue: 8181, PuertoGreen: 8182,
+  Nombre: APP, Repositorio: 'ofm/demo', Url: 'file:///repos/demo.git', Dominios: ['demo.localhost'], PuertoInterno: 3000, PuertoBlue: BLUE, PuertoGreen: GREEN,
   SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, Variables: { SALUDO: 'hola "mundo" $HOME' }
 }] }));
 writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
+  image: IMAGEN, // Nombre propio: el de siempre es el de una instalación de verdad en este mismo equipo.
   extra_hosts: ['host.docker.internal:host-gateway'],
   volumes: [`${join(dir, 'aplicaciones.json')}:/config/aplicaciones.json:ro`, `${join(dir, 'repos')}:/repos:ro`, `${join(dir, 'gitconfig')}:/root/.gitconfig:ro`]
 } } }));
-const compose = (...args) => ejecutar('docker', ['compose', '-p', 'zd-e2e', '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
-  SECRETO_WEBHOOK: secreto, TOKEN_API: token, HTTPS: 'false', DOMINIO_WEBHOOK: 'deploy.localhost', RED: 'zd-e2e', PUERTO_HTTP: String(PROXY), PUERTO_HTTPS: '8443', PUERTO_API: String(API),
+const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
+  SECRETO_WEBHOOK: secreto, TOKEN_API: token, HTTPS: 'false', DOMINIO_WEBHOOK: 'deploy.localhost', RED: PROYECTO, PUERTO_HTTP: String(PROXY), PUERTO_HTTPS: String(HTTPS), PUERTO_API: String(API),
   AVISOS_WEBHOOK: `http://host.docker.internal:${AVISOS}/`, TELEGRAM_TOKEN: '', TELEGRAM_CHAT: '' } });
 
 // ---------- Clientes ----------
@@ -87,28 +106,32 @@ async function cargar(ruta) {
   }
 }
 
-let codigo = 0;
-try {
-  const v1 = subir('v1');
-  compose('up', '-d', ...(process.argv.includes('--sin-build') ? [] : ['--build']));
-  await hasta('entrada del webhook', async () => (await pedir('/webhooks/github', { host: 'deploy.localhost', metodo: 'POST' })).estado === 401);
+let clientes = [];
+function empezarCarga() { carga = true; clientes = ['/', '/', '/', '/', '/lenta', '/lenta', '/lenta'].map(cargar); }
+async function terminarCarga() {
+  carga = false; await Promise.all(clientes);
+  comprobar(peticiones > 0 && fallos.length === 0, `${peticiones} peticiones durante los despliegues, ${fallos.length} fallidas ${fallos.slice(0, 5).join(' | ')}`);
+}
 
+// ---------- Grupos ----------
+async function trafico() {
   console.log('Seguridad');
-  comprobar((await webhook(v1, 'sha256=' + '0'.repeat(64))).estado === 401, 'rechaza una firma falsa');
+  comprobar((await webhook('a'.repeat(40), 'sha256=' + '0'.repeat(64))).estado === 401, 'rechaza una firma falsa');
   comprobar((await pedir('/api/despliegues', { puerto: API })).estado === 401, 'la API exige su token');
   comprobar((await pedir('/api/despliegues', { host: 'deploy.localhost', cabeceras: { Authorization: 'Bearer ' + token } })).texto === '', 'el proxy no publica la API');
 
   console.log('Primer despliegue');
+  const v1 = subir('v1');
   comprobar((await webhook(v1)).estado === 202, 'acepta el push');
   comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
   comprobar((await pedir('/')).texto === 'v1 hola "mundo" $HOME', 'responde v1 con sus variables de entorno');
 
   console.log('Blue-green con tráfico');
-  carga = true; const clientes = ['/', '/', '/', '/', '/lenta', '/lenta', '/lenta'].map(cargar);
+  empezarCarga();
   const v2 = subir('v2'); await webhook(v2);
   await hasta('verificación', async () => (await despliegue(v2)).estado === 'Verificando');
   comprobar((await pedir('/')).texto.startsWith('v1'), 'mientras se verifica Green, responde v1');
-  comprobar((await pedir('/', { puerto: 8182 })).texto.startsWith('v2'), 'Green ya se puede mirar en su puerto');
+  comprobar((await pedir('/', { puerto: GREEN })).texto.startsWith('v2'), 'Green ya se puede mirar en su puerto');
   comprobar((await terminado(v2)).color === 'Green', 'v2 completado en Green');
   comprobar((await pedir('/')).texto.startsWith('v2'), 'responde v2');
   comprobar(contenedores().join() === `zd-${APP}-green`, 'Blue eliminado');
@@ -133,28 +156,40 @@ try {
   await api(`/aplicaciones/${APP}/desplegar?sha=${v2}`, 'POST');
   await hasta('v2 de nuevo', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v2 && d.estado === 'Completado'; });
   comprobar((await pedir('/')).texto.startsWith('v2'), 'a mano sí: responde v2 otra vez');
+}
+
+async function reinicios() {
+  const v1 = subir('v1'); await webhook(v1); comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
+  empezarCarga();
 
   console.log('Deployer caído a mitad');
-  const v7 = subir('v7'); await webhook(v7);
-  await hasta('v7 verificándose', async () => (await despliegue(v7)).estado === 'Verificando');
-  docker('kill', 'zd-e2e-deployer-1'); await espera(1000);
-  comprobar((await pedir('/')).texto.startsWith('v2'), 'sin deployer, la aplicación sigue respondiendo');
-  docker('start', 'zd-e2e-deployer-1');
-  await hasta('v7 recuperado', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v7 && d.estado === 'Completado'; });
-  comprobar((await pedir('/')).texto.startsWith('v7') && contenedores().length === 1, 'al volver repite el despliegue y no deja restos');
-
-  carga = false; await Promise.all(clientes);
-  comprobar(fallos.length === 0, `${peticiones} peticiones durante todos los despliegues, ${fallos.length} fallidas ${fallos.slice(0, 5).join(' | ')}`);
+  const v2 = subir('v2'); await webhook(v2);
+  await hasta('v2 verificándose', async () => (await despliegue(v2)).estado === 'Verificando');
+  docker('kill', `${PROYECTO}-deployer-1`); await espera(1000);
+  comprobar((await pedir('/')).texto.startsWith('v1'), 'sin deployer, la aplicación sigue respondiendo');
+  docker('start', `${PROYECTO}-deployer-1`);
+  await hasta('v2 recuperado', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v2 && d.estado === 'Completado'; });
+  comprobar((await pedir('/')).texto.startsWith('v2') && contenedores().length === 1, 'al volver repite el despliegue y no deja restos');
+  await terminarCarga(); // Reiniciar el proxy sí corta: es quien atiende.
 
   console.log('Proxy reiniciado');
-  docker('restart', '-t', '2', 'zd-e2e-proxy-1');
-  await hasta('proxy de vuelta', async () => (await pedir('/')).texto.startsWith('v7'), 15); comprobar(true, 'conserva las rutas');
-  const v8 = subir('v8'); await webhook(v8); comprobar((await terminado(v8)).estado === 'Completado', 'y sigue aceptando despliegues');
+  docker('restart', '-t', '2', `${PROYECTO}-proxy-1`);
+  await hasta('proxy de vuelta', async () => (await pedir('/')).texto.startsWith('v2'), 15); comprobar(true, 'conserva las rutas');
+  const v3 = subir('v3'); await webhook(v3); comprobar((await terminado(v3)).estado === 'Completado', 'y sigue aceptando despliegues');
+}
+
+let codigo = 0;
+try {
+  if (!process.argv.includes('--sin-build')) ejecutar('docker', ['build', '-q', '-t', IMAGEN, raiz]);
+  compose('up', '-d', '--no-build');
+  await hasta('entrada del webhook', async () => (await pedir('/webhooks/github', { host: 'deploy.localhost', metodo: 'POST' })).estado === 401);
+  await GRUPOS[grupo]();
+  if (carga) await terminarCarga();
   console.log('\nTODO CORRECTO');
 } catch (error) {
   codigo = 1; console.error('\n' + error.message, error.stderr ?? '');
   try { for (const d of (await api('/despliegues')).slice(0, 3)) console.error(d.sha.slice(0, 8), d.estado, d.motivo); } catch { }
-  try { console.error(docker('logs', '--tail', '25', 'zd-e2e-deployer-1')); console.error(ejecutar('docker', ['logs', '--tail', '8', 'zd-e2e-proxy-1'], { stdio: ['ignore', 'pipe', 'inherit'] })); } catch { }
+  try { console.error(docker('logs', '--tail', '25', `${PROYECTO}-deployer-1`)); console.error(ejecutar('docker', ['logs', '--tail', '8', `${PROYECTO}-proxy-1`], { stdio: ['ignore', 'pipe', 'inherit'] })); } catch { }
 } finally {
   carga = false; receptor.close();
   try { for (const c of contenedores()) docker('rm', '-f', c); compose('down', '-v', '-t', '2'); } catch (e) { console.error(e.message); }

@@ -1,6 +1,6 @@
 # ZeroDeployer-OFM
 
-Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-green con Docker, Caddy como proxy inverso y ASP.NET Core 9.
+Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-green con Docker, Caddy como proxy inverso y ASP.NET Core 10.
 
 ## Qué hace con cada push
 
@@ -99,8 +99,7 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 - Un solo servidor y una sola instancia del deployer.
 - Sin volúmenes: las aplicaciones deben guardar sus datos fuera, por ejemplo en una base de datos.
 - Las conexiones largas (SSE, WebSocket) se cortan al retirar la versión antigua, y el cliente tiene que reconectar.
-- .NET 9 está fuera de soporte: conviene migrar a .NET 10.
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar (minuto y medio).
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`). GitHub Actions ejecuta las dos cosas en cada PR.
