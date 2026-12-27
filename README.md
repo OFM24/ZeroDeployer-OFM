@@ -55,7 +55,10 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | --- | --- | --- |
 | `Nombre`, `Repositorio`, `Dominios` | Obligatorios | |
 | `Rama` | `main` | |
-| `TokenGit` | | Token de solo lectura (*Contents: read*) si el repositorio es privado |
+| `TokenGit` | | Token de GitHub limitado al repositorio. *Contents: read* si es privado, y los permisos de las dos filas siguientes |
+| `EsperarTests` | `false` | Un push solo se despliega si pasan sus GitHub Actions (*Actions: read*) |
+| `PublicarEstado` | `false` | Muestra en cada commit cómo va su despliegue (*Commit statuses: write*) |
+| `TestsTimeoutMinutos`, `TestsIntervaloSegundos` | `20`, `15` | |
 | `Dockerfile` | `Dockerfile` | |
 | `PuertoInterno` | `8080` | Donde escucha la aplicación dentro del contenedor |
 | `PuertoBlue`, `PuertoGreen` | | Publican cada color en `127.0.0.1` para mirarlo desde el servidor. El tráfico no pasa por ellos |
@@ -65,6 +68,14 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | `MemoriaMb`, `Cpus` | `512`, `1` | Límite de cada contenedor. Si supera la memoria, se reinicia. Durante un despliegue conviven dos |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
+
+## Esperar a los tests
+
+Con `EsperarTests`, el push se queda en `EsperandoTests` hasta que terminan todos los flujos de GitHub Actions lanzados por ese push:
+
+- **Si alguno falla, no aparece ninguno o vence el plazo, no se despliega** y se avisa. Tras relanzarlos en GitHub, despliega a mano: no llega otro webhook.
+- **Si la rama avanza mientras tanto**, se abandona ese commit y se sigue con el nuevo.
+- **Los despliegues a mano no esperan**, para poder volver atrás con urgencia.
 
 ## Uso del servidor
 
@@ -115,4 +126,4 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`). GitHub Actions ejecuta las dos cosas en cada PR.
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`). GitHub Actions ejecuta las dos cosas en cada PR.

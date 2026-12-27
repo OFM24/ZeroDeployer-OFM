@@ -25,6 +25,8 @@ servicios.AddSingleton<IReadOnlyList<Aplicacion>>(aplicaciones);
 servicios.AddSingleton(TimeProvider.System);
 servicios.AddSingleton<IRegistro, RegistroFicheros>();
 servicios.AddSingleton<IGit, Git>();
+servicios.AddSingleton<ApiGitHub>(s => new(new HttpClient { BaseAddress = new(s.GetRequiredService<IOptions<Opciones>>().Value.ApiGitHub), Timeout = TimeSpan.FromSeconds(10) }, s.GetRequiredService<ILogger<ApiGitHub>>()));
+servicios.AddSingleton<ITests>(s => s.GetRequiredService<ApiGitHub>()).AddSingleton<IEstadoCommit>(s => s.GetRequiredService<ApiGitHub>());
 servicios.AddSingleton<IContenedores, Docker>();
 servicios.AddSingleton<Caddy>().AddSingleton<IProxy>(s => s.GetRequiredService<Caddy>());
 servicios.AddSingleton<ISondaSalud>(new SondaHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }));

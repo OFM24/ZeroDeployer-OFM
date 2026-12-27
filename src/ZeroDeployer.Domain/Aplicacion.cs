@@ -30,6 +30,14 @@ public sealed partial record Aplicacion
     /// <summary>Token de solo lectura para un repositorio privado.</summary>
     public string? TokenGit { get; init; }
     public string Rama { get; init; } = "main";
+
+    /// <summary>Un push solo se despliega si pasan los tests de su commit. Lo pedido a mano no espera.</summary>
+    public bool EsperarTests { get; init; }
+    public int TestsTimeoutMinutos { get; init; } = 20;
+    public int TestsIntervaloSegundos { get; init; } = 15;
+
+    /// <summary>Muestra en cada commit cómo ha ido su despliegue.</summary>
+    public bool PublicarEstado { get; init; }
     public string Dockerfile { get; init; } = "Dockerfile";
 
     /// <summary>Dominios por los que recibe tráfico.</summary>
@@ -73,7 +81,8 @@ public sealed partial record Aplicacion
         Exigir(new int?[] { PuertoInterno, PuertoBlue, PuertoGreen }.All(p => p is null or (> 0 and < 65536)), "Puerto fuera de rango");
         Exigir(PuertoBlue is null || PuertoBlue != PuertoGreen, "PuertoBlue y PuertoGreen deben ser distintos: los dos colores conviven");
         Exigir(RutaSalud.StartsWith('/') && !RutaSalud.StartsWith("//"), "RutaSalud: debe empezar por /");
-        Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
+        Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && TestsTimeoutMinutos > 0 && TestsIntervaloSegundos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
+        Exigir(!(EsperarTests || PublicarEstado) || TokenGit is { Length: > 0 }, "EsperarTests y PublicarEstado necesitan TokenGit");
         Exigir(MemoriaMb >= 16 && Cpus > 0, "MemoriaMb (mínimo 16) o Cpus no válido");
         // DOCKER_* cambiaría el comportamiento del cliente de Docker que arranca el contenedor.
         Exigir(Variables.Keys.All(v => FormatoVariable().IsMatch(v) && !v.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase)), "Variables: hay un nombre no válido");

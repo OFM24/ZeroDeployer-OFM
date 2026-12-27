@@ -22,6 +22,9 @@ public class Opciones
 
     /// <summary>Red de Docker que comparten el proxy, este servicio y las aplicaciones.</summary>
     public string Red { get; set; } = "zerodeployer";
+
+    /// <summary>Otra solo para GitHub Enterprise o pruebas. Tiene que acabar en /.</summary>
+    [Url] public string ApiGitHub { get; set; } = "https://api.github.com/";
     public int ImagenesConservadas { get; set; } = 5;
 
     /// <summary>Por aplicación, con sus logs.</summary>
