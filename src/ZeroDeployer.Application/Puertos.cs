@@ -39,6 +39,9 @@ public interface IContenedores
 
     /// <summary>Conserva las imágenes más recientes, para poder volver a ellas sin construir.</summary>
     Task LimpiarImagenesAsync(Aplicacion app, CommitSha enUso, CancellationToken ct);
+
+    /// <summary>Reduce la caché de build a su tamaño máximo.</summary>
+    Task LimpiarCacheAsync(CancellationToken ct);
 }
 
 public interface IProxy
@@ -57,9 +60,13 @@ public interface ISondaSalud
 public interface IAvisos
 {
     /// <summary>No lanza excepciones: no poder avisar no cambia el resultado del despliegue.</summary>
-    Task AvisarFalloAsync(Despliegue despliegue, string detalle);
+    Task AvisarAsync(Despliegue terminado);
+
+    /// <param name="fallo">Null: la aplicación vuelve a responder.</param>
+    Task AvisarSaludAsync(Aplicacion app, string? fallo);
 }
 
+/// <summary>Guarda un historial limitado. Lo que no ha terminado no se borra nunca.</summary>
 public interface IRegistro
 {
     void Guardar(Despliegue despliegue);
@@ -69,5 +76,8 @@ public interface IRegistro
     IReadOnlyList<Despliegue> Listar(string? aplicacion, int maximo);
     IReadOnlyList<Despliegue> SinTerminar();
     void Anotar(string id, string linea);
+
+    /// <summary>Salida de un programa. Se puede recortar si es enorme; lo anotado con <see cref="Anotar"/>, no.</summary>
+    void AnotarSalida(string id, string linea);
     string LeerLog(string id);
 }

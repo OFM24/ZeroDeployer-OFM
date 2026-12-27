@@ -30,7 +30,9 @@ servicios.AddSingleton<Caddy>().AddSingleton<IProxy>(s => s.GetRequiredService<C
 servicios.AddSingleton<ISondaSalud>(new SondaHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }));
 servicios.AddSingleton<IAvisos>(s => new Avisos(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, s.GetRequiredService<IOptions<Opciones>>(), s.GetRequiredService<ILogger<Avisos>>()));
 servicios.AddSingleton<Cola>(s => new(aplicaciones, s.GetRequiredService<IRegistro>(), s.GetRequiredService<TimeProvider>()));
+servicios.AddSingleton<TurnosBuild>(s => new(s.GetRequiredService<IOptions<Opciones>>().Value.BuildsSimultaneos));
 servicios.AddSingleton<Desplegar>();
+servicios.AddSingleton<Vigilar>();
 servicios.AddSingleton<SolicitarDespliegue>();
 servicios.AddSingleton(s => new WebhookGitHub(s.GetRequiredService<SolicitarDespliegue>(), s.GetRequiredService<IOptions<Opciones>>().Value.SecretoWebhook));
 servicios.AddHostedService<Trabajador>();

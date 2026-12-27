@@ -1,6 +1,6 @@
 # ZeroDeployer-OFM
 
-Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-green con Docker, Caddy como proxy inverso y ASP.NET Core 9.
+Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-green con Docker, Caddy como proxy inverso y ASP.NET Core 10.
 
 ## Qué hace con cada push
 
@@ -10,8 +10,9 @@ Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-gr
 4. **Arranca Green** con sus variables de entorno, sin tráfico público.
 5. **Comprueba** la ruta de salud cada 2 s durante 30 s como máximo. Solo vale un `200`.
    - Si falla, guarda los logs, borra Green y avisa. Blue no se ha tocado.
-6. **Cambia el tráfico** en caliente con la API de Caddy, en una sola operación.
-7. **Drena**: espera 12 s, envía `SIGTERM` a Blue y lo borra.
+6. **Cambia el tráfico** en una sola operación y sin recargar Caddy, que cortaría las conexiones que llegan en ese momento.
+7. **Drena**: espera 30 s, envía `SIGTERM` a Blue y lo borra.
+   - Si Green falla tres comprobaciones seguidas en ese tiempo, el tráfico vuelve a Blue, Green se borra y se avisa.
 
 En el siguiente despliegue los colores se intercambian. Los tiempos se ajustan por aplicación.
 
@@ -59,10 +60,19 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | `PuertoInterno` | `8080` | Donde escucha la aplicación dentro del contenedor |
 | `PuertoBlue`, `PuertoGreen` | | Publican cada color en `127.0.0.1` para mirarlo desde el servidor. El tráfico no pasa por ellos |
 | `RutaSalud`, `SaludIntervaloSegundos`, `SaludTimeoutSegundos` | `/health`, `2`, `30` | |
-| `DrenajeSegundos`, `ParadaSegundos` | `12`, `30` | Espera antes del `SIGTERM`, y margen antes de forzar la parada |
+| `DrenajeSegundos`, `ParadaSegundos` | `30`, `30` | Espera antes del `SIGTERM`, durante la que se puede volver atrás, y margen antes de forzar la parada |
 | `BuildTimeoutMinutos` | `15` | |
+| `MemoriaMb`, `Cpus` | `512`, `1` | Límite de cada contenedor. Si supera la memoria, se reinicia. Durante un despliegue conviven dos |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
+
+## Uso del servidor
+
+En `.env`, para todas las aplicaciones:
+
+- `BUILDS_SIMULTANEOS` (1): los demás builds esperan su turno. Un build no tiene límite propio de memoria.
+- `DESPLIEGUES_CONSERVADOS` (50): historial y logs de cada aplicación. La salida de un build se recorta a 5 MB.
+- `CACHE_BUILD_GB` (10): **la caché de build de Docker es de todo el servidor**, así que también se recorta la de otros builds. No borra imágenes, contenedores ni volúmenes ajenos. Con 0 no se limpia.
 
 ## API
 
@@ -83,8 +93,11 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 | `ZeroDeployer.Api` | Entrada web y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
 
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
-- **Qué color está activo lo dice Caddy**, no un fichero propio que podría contradecirlo.
+- **El destino del tráfico es un fichero que Caddy lee en cada petición**, en el volumen que comparte con el deployer. Es la única fuente de verdad sobre qué color está activo.
+- **Caddy solo se recarga al crear una aplicación o cambiar sus dominios.** En ese instante puede cortarse alguna conexión nueva, también de otras aplicaciones.
 - **Si el deployer se cae a mitad**, al volver borra lo que quedó a medias y repite el despliegue.
+- **La vuelta atrás automática solo cubre el drenaje.** Después, la versión anterior ya no existe: cada 30 s se comprueba la activa y se avisa si cae y cuando vuelve, sin tocar nada.
+- **La vuelta atrás no deshace la base de datos.**
 - **Un webhook repetido no puede devolver un commit antiguo:** solo se despliega si es la punta de la rama.
 
 ## Seguridad
@@ -99,8 +112,7 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 - Un solo servidor y una sola instancia del deployer.
 - Sin volúmenes: las aplicaciones deben guardar sus datos fuera, por ejemplo en una base de datos.
 - Las conexiones largas (SSE, WebSocket) se cortan al retirar la versión antigua, y el cliente tiene que reconectar.
-- .NET 9 está fuera de soporte: conviene migrar a .NET 10.
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar (minuto y medio).
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`). GitHub Actions ejecuta las dos cosas en cada PR.

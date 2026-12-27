@@ -12,7 +12,11 @@ public enum Estado
     Completado = 7,
     Fallido = 8,
     /// <summary>No llegó a hacer falta: otro commit lo sustituyó.</summary>
-    Cancelado = 9
+    Cancelado = 9,
+    /// <summary>Falló con tráfico real: la anterior vuelve a atender.</summary>
+    Revertido = 10,
+    /// <summary>Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un reinicio.</summary>
+    Revirtiendo = 11
 }
 
 public enum Origen
@@ -43,7 +47,7 @@ public class Despliegue
     public DateTime Creado { get; private set; }
     public DateTime? Terminado { get; private set; }
 
-    public bool HaTerminado => Estado is Estado.Completado or Estado.Fallido or Estado.Cancelado;
+    public bool HaTerminado => EsFinal(Estado);
 
     /// <summary>Recupera uno guardado.</summary>
     public static Despliegue Restaurar(string id, string aplicacion, CommitSha sha, Origen origen, Estado estado, Color? color, string? motivo, DateTime creado, DateTime? terminado) => new()
@@ -53,13 +57,16 @@ public class Despliegue
 
     public void Avanzar(Estado siguiente, Color? color = null)
     {
-        if (HaTerminado || siguiente <= Estado || siguiente >= Estado.Completado) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
+        var permitido = siguiente == Estado.Revirtiendo ? Estado == Estado.Drenando : siguiente > Estado && siguiente < Estado.Completado;
+        if (!permitido) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
         (Estado, Color) = (siguiente, color ?? Color);
     }
 
     public void Terminar(Estado final, string? motivo, DateTime ahoraUtc)
     {
-        if (HaTerminado || final < Estado.Completado) throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
+        if (HaTerminado || !EsFinal(final) || (final == Estado.Revertido && Estado != Estado.Revirtiendo)) throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
         (Estado, Motivo, Terminado) = (final, motivo, ahoraUtc);
     }
+
+    private static bool EsFinal(Estado estado) => estado is Estado.Completado or Estado.Fallido or Estado.Cancelado or Estado.Revertido;
 }

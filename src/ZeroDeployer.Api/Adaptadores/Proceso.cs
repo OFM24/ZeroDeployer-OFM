@@ -34,8 +34,11 @@ internal static class Proceso
         {
             while (await lector.ReadLineAsync(ct) is { } linea)
             {
-                if (log is not null) log(linea);
                 destino.AppendLine(linea);
+                if (log is null) continue;
+                log(linea);
+                // Ya está anotada: aquí solo hace falta el final, para explicar un fallo.
+                if (destino.Length > 100_000) destino.Remove(0, destino.Length - 10_000);
             }
         }
     }

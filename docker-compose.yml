@@ -28,6 +28,10 @@ services:
       ZeroDeployer__Dominio: ${DOMINIO_WEBHOOK:-}
       ZeroDeployer__Red: ${RED:-zerodeployer}
       ZeroDeployer__Https: ${HTTPS:-true}
+      ZeroDeployer__BuildsSimultaneos: ${BUILDS_SIMULTANEOS:-1}
+      ZeroDeployer__CacheBuildGb: ${CACHE_BUILD_GB:-10}
+      ZeroDeployer__DesplieguesConservados: ${DESPLIEGUES_CONSERVADOS:-50}
+      ZeroDeployer__Avisos__Correctos: ${AVISOS_CORRECTOS:-true}
       ZeroDeployer__Avisos__Webhook: ${AVISOS_WEBHOOK:-}
       ZeroDeployer__Avisos__TelegramToken: ${TELEGRAM_TOKEN:-}
       ZeroDeployer__Avisos__TelegramChat: ${TELEGRAM_CHAT:-}
