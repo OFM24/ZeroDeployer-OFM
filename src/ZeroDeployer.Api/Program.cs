@@ -38,6 +38,7 @@ servicios.AddSingleton<TurnosBuild>(s => new(s.GetRequiredService<IOptions<Opcio
 servicios.AddSingleton<Desplegar>();
 servicios.AddSingleton<Vigilar>();
 servicios.AddSingleton<SolicitarDespliegue>();
+servicios.AddSingleton<ConsultarAplicaciones>();
 servicios.AddSingleton(s => new WebhookGitHub(s.GetRequiredService<SolicitarDespliegue>(), s.GetRequiredService<IOptions<Opciones>>().Value.SecretoWebhook));
 servicios.AddHostedService<Trabajador>();
 servicios.ConfigureHttpJsonOptions(o =>
@@ -54,6 +55,17 @@ builder.WebHost.ConfigureKestrel(k =>
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.Use((http, siguiente) =>
+{
+    // Los logs que muestra el panel los escriben las aplicaciones: aunque uno colara HTML, no podría ejecutar nada.
+    http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    http.Response.Headers["Referrer-Policy"] = "no-referrer";
+    http.Response.Headers.CacheControl = "no-cache"; // Tras actualizar, el navegador no se queda con el panel anterior.
+    return siguiente(http);
+});
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.MapGet("/health", () => "OK");
 app.MapPost("/webhooks/github", async (HttpRequest peticion, WebhookGitHub webhook) =>
@@ -81,9 +93,19 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (contexto, siguiente) =>
         ? await siguiente(contexto)
         : Results.Problem("Falta el token o no es válido.", statusCode: StatusCodes.Status401Unauthorized);
 });
+// Elegidos uno a uno: la configuración completa contiene tokens y secretos.
+api.MapGet("/aplicaciones", async (ConsultarAplicaciones consultar, IOptions<Opciones> opciones, CancellationToken ct) => (await consultar.EjecutarAsync(ct)).Select(e => new
+{
+    e.Aplicacion.Nombre, e.Aplicacion.Repositorio, e.Aplicacion.Rama, e.Aplicacion.RutaSalud, e.Aplicacion.DrenajeSegundos, e.Aplicacion.MemoriaMb, e.Aplicacion.Cpus, e.Aplicacion.EsperarTests,
+    ConMigracion = e.Aplicacion.ComandoMigracion.Count > 0, EnGitHub = e.Aplicacion.Url is null,
+    Direcciones = e.Aplicacion.Dominios.Select(d => (opciones.Value.Https ? "https://" : "http://") + d),
+    e.Activo, Colores = e.Colores.Select(c => new { c.Color, c.Contenedor?.Sha, EnMarcha = c.Contenedor?.EnMarcha ?? false }), e.Fallo, e.Error, e.Ultimo
+}));
 api.MapGet("/despliegues", (string? aplicacion, IRegistro registro) => registro.Listar(aplicacion, 50));
 api.MapGet("/despliegues/{id}", (string id, IRegistro registro) => registro.Obtener(id) is { } d ? Results.Ok(d) : Results.NotFound());
-api.MapGet("/despliegues/{id}/log", (string id, IRegistro registro) => registro.Obtener(id) is null ? Results.NotFound() : Results.Text(registro.LeerLog(id)));
+// Con desde (caracteres ya leídos) devuelve solo lo nuevo: el panel lo sigue en directo y puede ocupar varios megas.
+api.MapGet("/despliegues/{id}/log", (string id, int? desde, IRegistro registro) =>
+    registro.Obtener(id) is null ? Results.NotFound() : Results.Text(registro.LeerLog(id) is var log && desde is > 0 ? log[Math.Min(desde.Value, log.Length)..] : log));
 // Sin sha despliega la punta de la rama; con uno anterior, vuelve atrás.
 api.MapPost("/aplicaciones/{nombre}/desplegar", async (string nombre, string? sha, SolicitarDespliegue solicitar, CancellationToken ct) =>
 {
