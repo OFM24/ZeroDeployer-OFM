@@ -15,7 +15,25 @@
         "ConnectionStrings__AppConfig": "Server=mysql;Database=appconfig;User ID=appconfig;Password=<contraseña>",
         "AppConfig__ClaveMaestra": "<32 bytes en base64>",
         "APPCONFIG_ADMIN_USER": "admin",
-        "APPCONFIG_ADMIN_PASSWORD": "<mínimo 12 caracteres>"
+        "APPCONFIG_ADMIN_PASSWORD": "<mínimo 12 caracteres>",
+        "AppConfig__Proxies__0": "172.16.0.0/12"
+      }
+    },
+    {
+      "Nombre": "sso",
+      "Repositorio": "OFM24/SSO-OFM",
+      "Rama": "main",
+      "TokenGit": "",
+      "Dominios": [ "sso.example.com" ],
+      "PuertoInterno": 8080,
+      "PuertoBlue": 8083,
+      "PuertoGreen": 8084,
+      "RutaSalud": "/health",
+      "SaludTimeoutSegundos": 90,
+      "Redes": [ "sso-ofm_default" ],
+      "Variables": {
+        "APPCONFIG_URL": "https://config.example.com",
+        "APPCONFIG_KEY": "<API key del entorno prod del proyecto sso en AppConfig>"
       }
     }
   ]

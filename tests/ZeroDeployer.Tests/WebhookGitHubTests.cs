@@ -31,6 +31,13 @@ public class WebhookGitHubTests
     }
 
     [Fact]
+    public void Admite_repositorios_con_sha256()
+    {
+        var sha = new string('b', 64);
+        Assert.Equal(sha, Assert.Single(Enviar(Push("refs/heads/main", sha)).Despliegues).Sha.Valor);
+    }
+
+    [Fact]
     public void Ignora_otras_ramas_etiquetas_ramas_borradas_y_otros_eventos()
     {
         foreach (var respuesta in new[]

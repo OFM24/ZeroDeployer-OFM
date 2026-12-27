@@ -13,7 +13,7 @@ public class Git : IGit
         string texto;
         try { texto = await GitAsync("No se puede consultar el repositorio", app, ["ls-remote", "--", app.UrlGit, "refs/heads/" + app.Rama], limite.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new OperacionException("El repositorio no responde."); }
-        return texto.Length >= 40 ? CommitSha.Crear(texto[..40]) : throw new OperacionException($"La rama '{app.Rama}' no existe.");
+        return texto.Length > 0 ? CommitSha.Crear(texto.Split('\t')[0]) : throw new OperacionException($"La rama '{app.Rama}' no existe.");
     }
 
     public async Task<ICodigo> DescargarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct)
@@ -22,7 +22,8 @@ public class Git : IGit
         try
         {
             // Solo ese commit, sin historial. Un clone de la rama podría traer ya otro más nuevo.
-            await EnCodigoAsync("init", "-q");
+            // Git no mezcla formatos: el directorio tiene que usar el mismo que el repositorio.
+            await EnCodigoAsync("init", "-q", "--object-format=" + (sha.Valor.Length == 64 ? "sha256" : "sha1"));
             await EnCodigoAsync("fetch", "-q", "--depth", "1", "--", app.UrlGit, sha.Valor);
             await EnCodigoAsync("checkout", "-q", "FETCH_HEAD");
             return codigo;

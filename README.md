@@ -38,6 +38,16 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 - Terminar las peticiones en curso al recibir `SIGTERM`. ASP.NET Core ya lo hace.
 - Convivir unos segundos con su versión anterior. **Los cambios de base de datos tienen que ser compatibles con las dos.**
 
+## AppConfig y SSO
+
+`aplicaciones.example.json` trae las dos. El SSO lee sus ajustes de AppConfig, así que el orden importa:
+
+1. Arranca las bases de datos: `docker compose up -d mysql` en AppConfig-OFM y `docker compose up -d mysql redis` en SSO-OFM. Crean las redes `appconfig_default` y `sso-ofm_default` (la segunda toma el nombre de la carpeta).
+2. Despliega `appconfig` y crea en su panel el proyecto y la API key del SSO, como explica el README de SSO-OFM.
+3. Pon la key en `aplicaciones.json`, ejecuta `docker compose restart deployer` y despliega `sso`.
+
+`172.16.0.0/12` cubre las redes que Docker suele crear, de donde llega el tráfico del proxy. Compruébalo con `docker network inspect zerodeployer` y cámbialo si usas otro rango.
+
 ## Ajustes de cada aplicación
 
 | Ajuste | Por defecto | |
