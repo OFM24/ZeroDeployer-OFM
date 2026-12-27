@@ -16,7 +16,9 @@ public enum Estado
     /// <summary>Falló con tráfico real: la anterior vuelve a atender.</summary>
     Revertido = 10,
     /// <summary>Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un reinicio.</summary>
-    Revirtiendo = 11
+    Revirtiendo = 11,
+    /// <summary>Antes de construir. Su número no sigue el orden porque los guardados ya usan los demás.</summary>
+    EsperandoTests = 12
 }
 
 public enum Origen
@@ -57,7 +59,12 @@ public class Despliegue
 
     public void Avanzar(Estado siguiente, Color? color = null)
     {
-        var permitido = siguiente == Estado.Revirtiendo ? Estado == Estado.Drenando : siguiente > Estado && siguiente < Estado.Completado;
+        var permitido = siguiente switch
+        {
+            Estado.EsperandoTests => Estado == Estado.EnCola,
+            Estado.Revirtiendo => Estado == Estado.Drenando,
+            _ => siguiente > (Estado == Estado.EsperandoTests ? Estado.EnCola : Estado) && siguiente < Estado.Completado
+        };
         if (!permitido) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
         (Estado, Color) = (siguiente, color ?? Color);
     }

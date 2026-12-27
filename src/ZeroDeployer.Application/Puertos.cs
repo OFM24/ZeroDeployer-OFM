@@ -19,6 +19,29 @@ public interface ICodigo : IDisposable
     string Directorio { get; }
 }
 
+public enum EstadoTests
+{
+    SinEmpezar,
+    EnMarcha,
+    Superados,
+    Fallidos
+}
+
+/// <param name="Detalle">Cuáles faltan o han fallado.</param>
+public sealed record ResultadoTests(EstadoTests Estado, string Detalle = "");
+
+public interface ITests
+{
+    /// <exception cref="OperacionException">No hay permiso o el repositorio no existe. Un fallo pasajero no la lanza: cuenta como en marcha.</exception>
+    Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct);
+}
+
+public interface IEstadoCommit
+{
+    /// <summary>No lanza excepciones: no poder publicarlo no cambia el resultado del despliegue.</summary>
+    Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct);
+}
+
 public sealed record Contenedor(CommitSha Sha, bool EnMarcha);
 
 public interface IContenedores

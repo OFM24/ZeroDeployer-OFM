@@ -7,7 +7,7 @@ namespace ZeroDeployer.Application;
 /// Despliegue blue-green. Hasta el cambio de tráfico, cualquier fallo se resuelve borrando la versión nueva: la actual no se toca.
 /// Durante el drenaje, si la nueva deja de estar sana, el tráfico vuelve a la anterior.
 /// </summary>
-public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TurnosBuild turnos, TimeProvider reloj, ILogger<Desplegar> log)
+public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, IContenedores contenedores, IProxy proxy, ISondaSalud sonda, IAvisos avisos, IRegistro registro, TurnosBuild turnos, TimeProvider reloj, ILogger<Desplegar> log)
 {
     private const int FallosParaRevertir = 3;
 
@@ -51,7 +51,20 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
                 if (actual is { } a && await contenedores.BuscarAsync(app, a, ct) is { EnMarcha: true } enUso && enUso.Sha == despliegue.Sha) { Terminar(Estado.Cancelado, "Ese commit ya está desplegado."); return; }
             }
 
+            if (app.EsperarTests && despliegue.Origen == Origen.Webhook)
+            {
+                Avanzar(Estado.EsperandoTests);
+                await estadoCommit.PublicarAsync(app, despliegue, ct);
+                if (await EsperarTestsAsync(app, despliegue.Sha, Anotar, ct) is { } punta)
+                {
+                    Terminar(Estado.Cancelado, $"La rama ya está en {punta.Corto}.");
+                    await estadoCommit.PublicarAsync(app, despliegue, ct);
+                    return;
+                }
+            }
+
             Avanzar(Estado.Construyendo);
+            await estadoCommit.PublicarAsync(app, despliegue, ct);
             if (await contenedores.ExisteImagenAsync(app, despliegue.Sha, ct)) Anotar("La imagen ya existe: se reutiliza.");
             else
             {
@@ -99,7 +112,7 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
                             {
                                 await DescartarAsync(app, destino, Anotar, ct);
                                 Terminar(Estado.Revertido, pega);
-                                await avisos.AvisarAsync(despliegue);
+                                await ComunicarAsync(app, despliegue, ct);
                                 return;
                             }
                         }
@@ -115,7 +128,7 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
                 pega = pega is null ? "No se ha podido limpiar la versión antigua: " + ex.Message : $"{pega} {ex.Message}";
             }
             Terminar(Estado.Completado, pega);
-            await avisos.AvisarAsync(despliegue);
+            await ComunicarAsync(app, despliegue, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -123,7 +136,7 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
             if (ex is not OperacionException) log.LogError(ex, "{App}: error inesperado en el despliegue {Id}", app.Nombre, despliegue.Id);
             if (nuevo is { } color) await DescartarAsync(app, color, Anotar, ct);
             Terminar(Estado.Fallido, motivo);
-            await avisos.AvisarAsync(despliegue);
+            await ComunicarAsync(app, despliegue, ct);
         }
     }
 
@@ -164,9 +177,37 @@ public class Desplegar(IGit git, IContenedores contenedores, IProxy proxy, ISond
             var final = enProduccion ? Estado.Completado : despliegue.Estado == Estado.Revirtiendo ? Estado.Revertido : Estado.Cancelado;
             despliegue.Terminar(final, "El servicio se reinició durante el despliegue.", reloj.GetUtcNow().UtcDateTime);
             registro.Guardar(despliegue);
-            if (final != Estado.Cancelado) await avisos.AvisarAsync(despliegue);
+            if (final != Estado.Cancelado) await ComunicarAsync(app, despliegue, ct);
         }
         return interrumpidos.LastOrDefault(d => d.Estado == Estado.Cancelado) is { } ultimo && ultimo == interrumpidos[^1] ? ultimo : null;
+    }
+
+    private async Task ComunicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct)
+    {
+        await avisos.AvisarAsync(despliegue);
+        await estadoCommit.PublicarAsync(app, despliegue, ct);
+    }
+
+    /// <returns>Null si han pasado; si la rama ha avanzado mientras tanto, su nuevo commit.</returns>
+    private async Task<CommitSha?> EsperarTestsAsync(Aplicacion app, CommitSha sha, Action<string> anotar, CancellationToken ct)
+    {
+        var inicio = reloj.GetTimestamp();
+        ResultadoTests? anterior = null;
+        while (true)
+        {
+            var resultado = await tests.ConsultarAsync(app, sha, ct);
+            if (resultado != anterior) anotar($"Tests: {resultado.Estado} {resultado.Detalle}".TrimEnd());
+            anterior = resultado;
+            if (resultado.Estado == EstadoTests.Superados) return null;
+            if (resultado.Estado == EstadoTests.Fallidos) throw new OperacionException($"Los tests no han pasado: {resultado.Detalle}.");
+            if (reloj.GetElapsedTime(inicio).TotalMinutes >= app.TestsTimeoutMinutos)
+                throw new OperacionException(resultado.Estado == EstadoTests.SinEmpezar
+                    ? $"En {app.TestsTimeoutMinutos} minutos no ha aparecido ningún test para este commit."
+                    : $"Los tests no han terminado en {app.TestsTimeoutMinutos} minutos: {resultado.Detalle}.");
+            await Task.Delay(TimeSpan.FromSeconds(app.TestsIntervaloSegundos), reloj, ct);
+            try { if (await git.PuntaAsync(app, ct) is var punta && punta != sha) return punta; }
+            catch (OperacionException) when (!ct.IsCancellationRequested) { } // Un corte pasajero: se vuelve a mirar en la siguiente vuelta.
+        }
     }
 
     private async Task CambiarTraficoAsync(Aplicacion app, Color color, CancellationToken ct)

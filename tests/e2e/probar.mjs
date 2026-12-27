@@ -7,7 +7,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const GRUPOS = { trafico, reinicios, reversion }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
+const GRUPOS = { trafico, reinicios, reversion, github }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
 if (!grupo) {
   const correr = (...args) => new Promise(r => {
     let texto = ''; const p = spawn(args[0], args.slice(1), { cwd: raiz });
@@ -64,12 +64,12 @@ function subir(version, sana = true, extra = {}) {
 // ---------- Configuración del deployer ----------
 writeFileSync(join(dir, 'aplicaciones.json'), JSON.stringify({ Aplicaciones: [{
   Nombre: APP, Repositorio: 'ofm/demo', Url: 'file:///repos/demo.git', Dominios: ['demo.localhost'], PuertoInterno: 3000, PuertoBlue: BLUE, PuertoGreen: GREEN,
-  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, MemoriaMb: 200, Cpus: 0.5, Variables: { SALUDO: 'hola "mundo" $HOME' }
+  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, ...(grupo === 'github' && { TokenGit: 'de-mentira', EsperarTests: true, PublicarEstado: true, TestsIntervaloSegundos: 1, TestsTimeoutMinutos: 1 }), MemoriaMb: 200, Cpus: 0.5, Variables: { SALUDO: 'hola "mundo" $HOME' }
 }] }));
 writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
   image: IMAGEN, // Nombre propio: el de siempre es el de una instalación de verdad en este mismo equipo.
   extra_hosts: ['host.docker.internal:host-gateway'],
-  environment: { ZeroDeployer__VigilanciaSegundos: grupo === 'reversion' ? '1' : '30' },
+  environment: { ZeroDeployer__ApiGitHub: `http://host.docker.internal:${AVISOS}/`, ZeroDeployer__VigilanciaSegundos: grupo === 'reversion' ? '1' : '30' },
   volumes: [`${join(dir, 'aplicaciones.json')}:/config/aplicaciones.json:ro`, `${join(dir, 'repos')}:/repos:ro`, `${join(dir, 'gitconfig')}:/root/.gitconfig:ro`]
 } } }));
 const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
@@ -102,8 +102,16 @@ const despliegue = async sha => (await api('/despliegues')).find(d => d.sha === 
 const terminado = sha => hasta('fin de ' + sha.slice(0, 8), async () => { const d = await despliegue(sha); return d?.terminado && d; });
 const contenedores = () => docker('ps', '-a', '--filter', `label=zerodeployer.app=${APP}`, '--format', '{{.Names}}').split('\n').filter(Boolean).sort();
 
-const avisos = [];
-const receptor = http.createServer((p, r) => { let t = ''; p.on('data', d => t += d); p.on('end', () => { avisos.push(JSON.parse(t)); r.end(); }); }).listen(AVISOS);
+// Recibe los avisos y hace de API de GitHub.
+const avisos = [], tests = {}, estados = []; let githubCaido = false;
+const receptor = http.createServer((p, r) => { let t = ''; p.on('data', d => t += d); p.on('end', () => {
+  const url = new URL(p.url, 'http://x');
+  if (!url.pathname.startsWith('/repos/')) { avisos.push(JSON.parse(t)); return r.end(); }
+  if (githubCaido || p.headers.authorization !== 'Bearer de-mentira') { r.statusCode = 502; return r.end(); }
+  if (p.method === 'POST') { estados.push([url.pathname.split('/').pop(), JSON.parse(t).state].join(' ')); r.statusCode = 201; return r.end('{}'); }
+  const conclusion = tests[url.searchParams.get('head_sha')];
+  r.end(JSON.stringify({ workflow_runs: conclusion === undefined ? [] : [{ name: 'CI', status: conclusion ? 'completed' : 'in_progress', conclusion }] }));
+}); }).listen(AVISOS);
 let carga = false; const fallos = []; let peticiones = 0;
 async function cargar(ruta) {
   while (carga) {
@@ -212,6 +220,34 @@ async function reversion() {
   await pedir('/mala'); await hasta('aviso de caída', async () => avisos.some(a => a.estado === 'Caida')); await espera(3000);
   await pedir('/buena'); await hasta('aviso de recuperación', async () => avisos.some(a => a.estado === 'Recuperada'));
   comprobar(avisos.map(a => a.estado).join() === 'Caida,Recuperada', 'un aviso al caer y otro al volver');
+}
+
+async function github() {
+  const esperando = sha => hasta('espera de tests', async () => (await despliegue(sha)).estado === 'EsperandoTests');
+  const v1 = subir('v1'); await webhook(v1); await esperando(v1);
+  tests[v1] = null; await espera(2500);
+  comprobar((await despliegue(v1)).estado === 'EsperandoTests' && contenedores().length === 0, 'con los tests en marcha no construye');
+  tests[v1] = 'success';
+  comprobar((await terminado(v1)).estado === 'Completado', 'al pasar, despliega v1');
+  await hasta('estado final de v1', async () => estados.length === 3);
+  comprobar(estados.join() === [`${v1} pending`, `${v1} pending`, `${v1} success`].join(), 'publica el estado en el commit');
+  empezarCarga();
+
+  const v2 = subir('v2'); tests[v2] = 'failure'; await webhook(v2);
+  const d2 = await terminado(v2);
+  comprobar(d2.estado === 'Fallido' && d2.motivo.includes('CI (failure)'), 'con tests fallidos no despliega v2');
+  await hasta('estado final de v2', async () => estados.at(-1) === `${v2} failure`);
+
+  const v3 = subir('v3'); tests[v3] = null; await webhook(v3); await esperando(v3);
+  const v4 = subir('v4'); tests[v4] = null; await webhook(v4);
+  comprobar((await terminado(v3)).estado === 'Cancelado', 'abandona v3 al llegar v4');
+  await esperando(v4); githubCaido = true; await espera(2500);
+  comprobar((await despliegue(v4)).estado === 'EsperandoTests', 'con GitHub caído sigue esperando');
+  tests[v4] = 'success'; githubCaido = false;
+  await hasta('v4 construyéndose', async () => (await despliegue(v4)).estado !== 'EsperandoTests'); githubCaido = true;
+  comprobar((await terminado(v4)).estado === 'Completado' && (await pedir('/')).texto.startsWith('v4'), 'v4 llega a producción aunque no se pueda publicar su estado');
+  await api(`/aplicaciones/${APP}/desplegar?sha=${v1}`, 'POST');
+  await hasta('v1 a mano', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v1 && d.estado === 'Completado'; }); comprobar(true, 'a mano no espera a los tests');
 }
 
 let codigo = 0;

@@ -9,7 +9,7 @@ public class DesplegarTests
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
     private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -247,6 +247,61 @@ public class DesplegarTests
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
     }
 
+    private async Task<Despliegue> DesplegarEsperandoAsync(CommitSha sha, Origen origen = Origen.Webhook)
+    {
+        var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
+        await Caso.EjecutarAsync((App with { EsperarTests = true, TokenGit = "x" }).Validar(), d, default);
+        return d;
+    }
+
+    [Fact]
+    public async Task Espera_a_los_tests_antes_de_construir()
+    {
+        _servidor.Punta = A;
+        var respuestas = new Queue<ResultadoTests>([new(EstadoTests.SinEmpezar), new(EstadoTests.EnMarcha, "CI"), new(EstadoTests.Superados)]);
+        _servidor.Tests = () => { Assert.Empty(_servidor.Pasos); return respuestas.Dequeue(); };
+        Assert.Equal(Estado.Completado, (await DesplegarEsperandoAsync(A)).Estado);
+        Assert.Equal([Estado.EsperandoTests, Estado.Construyendo, Estado.Completado], _servidor.Publicados);
+    }
+
+    [Theory]
+    [InlineData(EstadoTests.Fallidos, "no han pasado: CI")]
+    [InlineData(EstadoTests.EnMarcha, "no han terminado en 20 minutos: CI")]
+    [InlineData(EstadoTests.SinEmpezar, "no ha aparecido ningún test")]
+    public async Task Sin_tests_superados_no_construye(EstadoTests estado, string motivo)
+    {
+        _servidor.Punta = A;
+        _servidor.Tests = () => new(estado, "CI");
+        var d = await DesplegarEsperandoAsync(A);
+        Assert.Equal(Estado.Fallido, d.Estado);
+        Assert.Contains(motivo, d.Motivo);
+        Assert.Equal(["aviso Fallido"], _servidor.Pasos);
+        Assert.Equal([Estado.EsperandoTests, Estado.Fallido], _servidor.Publicados);
+    }
+
+    [Fact]
+    public async Task Si_la_rama_avanza_mientras_espera_abandona_el_commit()
+    {
+        _servidor.Punta = A;
+        _servidor.Tests = () => { _servidor.Punta = B; return new(EstadoTests.EnMarcha, "CI"); };
+        Assert.Equal(Estado.Cancelado, (await DesplegarEsperandoAsync(A)).Estado);
+        Assert.Empty(_servidor.Pasos);
+        Assert.Equal([Estado.EsperandoTests, Estado.Cancelado], _servidor.Publicados); // No se queda pendiente para siempre.
+    }
+
+    [Fact]
+    public async Task A_mano_no_espera_a_los_tests() => Assert.Equal(Estado.Completado, (await DesplegarEsperandoAsync(A, Origen.Manual)).Estado);
+
+    [Fact]
+    public async Task Un_webhook_repetido_no_cambia_el_estado_publicado()
+    {
+        await ConBlueEnProduccionAsync();
+        _servidor.Punta = A;
+        _servidor.Publicados.Clear();
+        Assert.Equal(Estado.Cancelado, (await DesplegarEsperandoAsync(A)).Estado);
+        Assert.Empty(_servidor.Publicados);
+    }
+
     [Fact]
     public async Task Los_builds_esperan_su_turno_y_lo_liberan()
     {
@@ -301,7 +356,7 @@ public class DesplegarTests
         foreach (var mala in new[]
         {
             App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { Cpus = 0 },
+            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 },
             App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
         }) Assert.Throws<DominioException>(() => mala.Validar());
     }

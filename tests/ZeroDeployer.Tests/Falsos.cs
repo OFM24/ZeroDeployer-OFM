@@ -16,7 +16,7 @@ public class RelojRapido : TimeProvider
 }
 
 /// <summary>Servidor simulado: anota en <see cref="Pasos"/> lo que se le pide, en orden.</summary>
-public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
+public class ServidorFalso : IGit, ITests, IEstadoCommit, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
 {
     public List<string> Pasos { get; } = [];
     public Dictionary<Color, Contenedor> Contenedores { get; } = [];
@@ -27,6 +27,8 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public Color? Activo;
     public CommitSha? Punta;
     public Func<Color, string?> Salud = _ => null;
+    public Func<ResultadoTests> Tests = () => throw new InvalidOperationException("No debía consultar los tests.");
+    public List<Estado> Publicados { get; } = [];
     public Action AlConstruir = () => { };
     public Action AlArrancar = () => { };
     public Action AntesDeCambiar = () => { };
@@ -34,6 +36,8 @@ public class ServidorFalso : IGit, IContenedores, IProxy, ISondaSalud, IAvisos, 
     public Action AlRetirar = () => { };
 
     public Task<CommitSha> PuntaAsync(Aplicacion app, CancellationToken ct) => Task.FromResult(Punta!);
+    public Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct) => Task.FromResult(Tests());
+    public Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct) { Publicados.Add(despliegue.Estado); return Task.CompletedTask; }
     public Task<ICodigo> DescargarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct) => Task.FromResult<ICodigo>(new Codigo());
     public Task<bool> ExisteImagenAsync(Aplicacion app, CommitSha sha, CancellationToken ct) => Task.FromResult(Imagenes.Contains(sha));
     public Task ConstruirAsync(Aplicacion app, CommitSha sha, string directorio, Action<string> log, CancellationToken ct)
