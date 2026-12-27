@@ -68,6 +68,14 @@ public sealed partial record Aplicacion
     public IReadOnlyList<string> Redes { get; init; } = [];
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>De dónde salen más variables, que se leen en cada despliegue. Si se repiten, ganan las de <see cref="Variables"/>.</summary>
+    public string? AppConfigUrl { get; init; }
+    public string? AppConfigKey { get; init; }
+
+    /// <summary>Se ejecuta con la imagen nueva antes de arrancarla. Vacío: no hay migraciones.</summary>
+    public IReadOnlyList<string> ComandoMigracion { get; init; } = [];
+    public int MigracionTimeoutMinutos { get; init; } = 10;
+
     public string UrlGit => Url ?? $"https://github.com/{Repositorio}.git";
     public int? Puerto(Color color) => color == Color.Blue ? PuertoBlue : PuertoGreen;
 
@@ -81,13 +89,19 @@ public sealed partial record Aplicacion
         Exigir(new int?[] { PuertoInterno, PuertoBlue, PuertoGreen }.All(p => p is null or (> 0 and < 65536)), "Puerto fuera de rango");
         Exigir(PuertoBlue is null || PuertoBlue != PuertoGreen, "PuertoBlue y PuertoGreen deben ser distintos: los dos colores conviven");
         Exigir(RutaSalud.StartsWith('/') && !RutaSalud.StartsWith("//"), "RutaSalud: debe empezar por /");
-        Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && TestsTimeoutMinutos > 0 && TestsIntervaloSegundos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
+        Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && MigracionTimeoutMinutos > 0 && TestsTimeoutMinutos > 0 && TestsIntervaloSegundos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
         Exigir(!(EsperarTests || PublicarEstado) || TokenGit is { Length: > 0 }, "EsperarTests y PublicarEstado necesitan TokenGit");
         Exigir(MemoriaMb >= 16 && Cpus > 0, "MemoriaMb (mínimo 16) o Cpus no válido");
-        // DOCKER_* cambiaría el comportamiento del cliente de Docker que arranca el contenedor.
-        Exigir(Variables.Keys.All(v => FormatoVariable().IsMatch(v) && !v.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase)), "Variables: hay un nombre no válido");
+        Exigir(string.IsNullOrEmpty(AppConfigUrl) == string.IsNullOrEmpty(AppConfigKey), "AppConfigUrl y AppConfigKey van juntas");
+        Exigir(string.IsNullOrEmpty(AppConfigUrl) || (Uri.TryCreate(AppConfigUrl, UriKind.Absolute, out var config) && config.Scheme is "https" or "http"), "AppConfigUrl no válida");
+        // Estas cambiarían el comportamiento del cliente de Docker que arranca el contenedor.
+        Exigir(Variables.Keys.All(v => FormatoVariable().IsMatch(v) && !v.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("LD_")),
+            "Variables: nombre no válido: " + string.Join(", ", Variables.Keys.Where(v => !FormatoVariable().IsMatch(v) || v.StartsWith("DOCKER_", StringComparison.OrdinalIgnoreCase) || v.StartsWith("LD_"))));
         return this;
     }
+
+    public Aplicacion ConVariables(IReadOnlyDictionary<string, string> externas) =>
+        (this with { Variables = externas.Where(v => !Variables.ContainsKey(v.Key)).Concat(Variables).ToDictionary() }).Validar();
 
     private void Exigir(bool condicion, string mensaje)
     {

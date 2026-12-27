@@ -16,7 +16,7 @@ public class RelojRapido : TimeProvider
 }
 
 /// <summary>Servidor simulado: anota en <see cref="Pasos"/> lo que se le pide, en orden.</summary>
-public class ServidorFalso : IGit, ITests, IEstadoCommit, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
+public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
 {
     public List<string> Pasos { get; } = [];
     public Dictionary<Color, Contenedor> Contenedores { get; } = [];
@@ -47,8 +47,20 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IContenedores, IProxy,
         Imagenes.Add(sha);
         return Task.CompletedTask;
     }
+    public Func<Dictionary<string, string>> Externas = () => [];
+    public Action AlMigrar = () => { };
+    public IReadOnlyDictionary<string, string> VariablesUsadas = new Dictionary<string, string>();
+    public Task<IReadOnlyDictionary<string, string>> ObtenerAsync(Aplicacion app, CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(Externas());
+    public Task MigrarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct)
+    {
+        Pasos.Add("migrar");
+        VariablesUsadas = app.Variables;
+        AlMigrar();
+        return Task.CompletedTask;
+    }
     public Task ArrancarAsync(Aplicacion app, Color color, CommitSha sha, CancellationToken ct)
     {
+        VariablesUsadas = app.Variables;
         Pasos.Add($"arrancar {color}");
         Contenedores[color] = new(sha, true);
         AlArrancar();

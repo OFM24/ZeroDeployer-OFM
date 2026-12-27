@@ -7,7 +7,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const GRUPOS = { trafico, reinicios, reversion, github }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
+const GRUPOS = { trafico, reinicios, reversion, github, migraciones }, IMAGEN = 'zd-e2e-deployer', raiz = join(import.meta.dirname, '../..'), grupo = process.argv[2];
 if (!grupo) {
   const correr = (...args) => new Promise(r => {
     let texto = ''; const p = spawn(args[0], args.slice(1), { cwd: raiz });
@@ -49,9 +49,14 @@ const servidor = http.createServer((p, r) => {
   if (p.url === '/health') { r.statusCode = sana && !mala && Date.now() - inicio > 1500 ? 200 : 503; return r.end(); }
   if (p.url === '/mala' || enferma) mala = true; // Enferma con la primera visita.
   if (p.url === '/buena') mala = false;
-  setTimeout(() => r.end(version + ' ' + process.env.SALUDO), p.url === '/lenta' ? 3000 : 5);
+  setTimeout(() => r.end(version + ' ' + process.env.SALUDO + (process.env.Correo__Clave ? ' ' + process.env.Correo__Clave : '')), p.url === '/lenta' ? 3000 : 5);
 }).listen(3000);
 process.on('SIGTERM', () => terca || servidor.close(() => process.exit(0)));
+`);
+writeFileSync(join(dir, 'codigo/migrar.js'), `
+const { version, migracion } = require('./version.json');
+console.log('migra ' + version + (process.env.Correo__Clave ? ' con clave' : ' sin clave'));
+setTimeout(() => { console.log('fin de ' + version); process.exit(migracion === 'mal' ? 3 : 0); }, migracion === 'lenta' ? 6000 : 100);
 `);
 git('init', '-q', '-b', 'main');
 ejecutar('git', ['init', '-q', '--bare', '-b', 'main', join(dir, 'repos/demo.git')]);
@@ -64,12 +69,13 @@ function subir(version, sana = true, extra = {}) {
 // ---------- Configuración del deployer ----------
 writeFileSync(join(dir, 'aplicaciones.json'), JSON.stringify({ Aplicaciones: [{
   Nombre: APP, Repositorio: 'ofm/demo', Url: 'file:///repos/demo.git', Dominios: ['demo.localhost'], PuertoInterno: 3000, PuertoBlue: BLUE, PuertoGreen: GREEN,
-  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, ...(grupo === 'github' && { TokenGit: 'de-mentira', EsperarTests: true, PublicarEstado: true, TestsIntervaloSegundos: 1, TestsTimeoutMinutos: 1 }), MemoriaMb: 200, Cpus: 0.5, Variables: { SALUDO: 'hola "mundo" $HOME' }
+  SaludIntervaloSegundos: 1, SaludTimeoutSegundos: 6, DrenajeSegundos: 4, ParadaSegundos: 5, ...(grupo === 'github' && { TokenGit: 'de-mentira', EsperarTests: true, PublicarEstado: true, TestsIntervaloSegundos: 1, TestsTimeoutMinutos: 1 }),
+  ...(grupo === 'migraciones' && { ComandoMigracion: ['node', 'migrar.js'], AppConfigUrl: `http://host.docker.internal:${AVISOS}`, AppConfigKey: '${CLAVE_E2E}' }), MemoriaMb: 200, Cpus: 0.5, Variables: { SALUDO: 'hola "mundo" $HOME' }
 }] }));
 writeFileSync(join(dir, 'extra.json'), JSON.stringify({ services: { deployer: {
   image: IMAGEN, // Nombre propio: el de siempre es el de una instalación de verdad en este mismo equipo.
   extra_hosts: ['host.docker.internal:host-gateway'],
-  environment: { ZeroDeployer__ApiGitHub: `http://host.docker.internal:${AVISOS}/`, ZeroDeployer__VigilanciaSegundos: grupo === 'reversion' ? '1' : '30' },
+  environment: { CLAVE_E2E: 'key-de-prueba', ZeroDeployer__ApiGitHub: `http://host.docker.internal:${AVISOS}/`, ZeroDeployer__VigilanciaSegundos: grupo === 'reversion' ? '1' : '30' },
   volumes: [`${join(dir, 'aplicaciones.json')}:/config/aplicaciones.json:ro`, `${join(dir, 'repos')}:/repos:ro`, `${join(dir, 'gitconfig')}:/root/.gitconfig:ro`]
 } } }));
 const compose = (...args) => ejecutar('docker', ['compose', '-p', PROYECTO, '-f', join(raiz, 'docker-compose.yml'), '-f', join(dir, 'extra.json'), ...args], { env: { ...process.env,
@@ -103,9 +109,10 @@ const terminado = sha => hasta('fin de ' + sha.slice(0, 8), async () => { const 
 const contenedores = () => docker('ps', '-a', '--filter', `label=zerodeployer.app=${APP}`, '--format', '{{.Names}}').split('\n').filter(Boolean).sort();
 
 // Recibe los avisos y hace de API de GitHub.
-const avisos = [], tests = {}, estados = []; let githubCaido = false;
+const avisos = [], tests = {}, estados = []; let githubCaido = false, appConfigCaido = false;
 const receptor = http.createServer((p, r) => { let t = ''; p.on('data', d => t += d); p.on('end', () => {
   const url = new URL(p.url, 'http://x');
+  if (url.pathname === '/api/v1/config') { r.statusCode = appConfigCaido ? 503 : p.headers['x-api-key'] === 'key-de-prueba' ? 200 : 401; return r.end(JSON.stringify({ valores: { 'Correo:Clave': 'se$creta' }, flags: {} })); }
   if (!url.pathname.startsWith('/repos/')) { avisos.push(JSON.parse(t)); return r.end(); }
   if (githubCaido || p.headers.authorization !== 'Bearer de-mentira') { r.statusCode = 502; return r.end(); }
   if (p.method === 'POST') { estados.push([url.pathname.split('/').pop(), JSON.parse(t).state].join(' ')); r.statusCode = 201; return r.end('{}'); }
@@ -248,6 +255,32 @@ async function github() {
   comprobar((await terminado(v4)).estado === 'Completado' && (await pedir('/')).texto.startsWith('v4'), 'v4 llega a producción aunque no se pueda publicar su estado');
   await api(`/aplicaciones/${APP}/desplegar?sha=${v1}`, 'POST');
   await hasta('v1 a mano', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v1 && d.estado === 'Completado'; }); comprobar(true, 'a mano no espera a los tests');
+}
+
+async function migraciones() {
+  const registro = async sha => api(`/despliegues/${(await despliegue(sha)).id}/log`);
+  const v1 = subir('v1'); await webhook(v1); comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
+  comprobar((await pedir('/')).texto.endsWith('se$creta'), 'v1 recibe la variable de AppConfig');
+  comprobar((await registro(v1)).includes('migra v1 con clave'), 'la migración también, y su salida queda en el log');
+  comprobar(!(await registro(v1)).includes('se$creta'), 'el log no muestra el secreto');
+  empezarCarga();
+
+  const v2 = subir('v2', true, { migracion: 'mal' }); await webhook(v2);
+  comprobar((await terminado(v2)).estado === 'Fallido' && (await pedir('/')).texto.startsWith('v1') && contenedores().length === 1, 'si la migración falla, sigue v1 y no quedan restos');
+
+  appConfigCaido = true; const v3 = subir('v3'); await webhook(v3);
+  const d3 = await terminado(v3); appConfigCaido = false;
+  comprobar(d3.estado === 'Fallido' && d3.motivo.includes('AppConfig') && (await pedir('/')).texto.startsWith('v1'), 'si AppConfig no responde, sigue v1');
+
+  const v4 = subir('v4', true, { migracion: 'lenta' }); await webhook(v4);
+  await hasta('v4 migrando', async () => (await despliegue(v4)).estado === 'Migrando' && contenedores().includes(`zd-${APP}-migracion`)); await espera(1000);
+  docker('kill', `${PROYECTO}-deployer-1`); docker('start', `${PROYECTO}-deployer-1`);
+  await hasta('v4 recuperado', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v4 && d.estado === 'Completado'; });
+  comprobar((await registro(v4)).includes('se espera a que acabe') && contenedores().length === 1, 'tras una caída no interrumpe la migración en marcha');
+
+  await api(`/aplicaciones/${APP}/desplegar?sha=${v1}`, 'POST');
+  await hasta('v1 de nuevo', async () => { const d = (await api('/despliegues'))[0]; return d.sha === v1 && d.estado === 'Completado'; });
+  comprobar(!(await registro(v1)).includes('migra v1'), 'al volver a v1 no ejecuta su migración');
 }
 
 let codigo = 0;

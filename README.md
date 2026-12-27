@@ -30,7 +30,7 @@ El primer despliegue se puede lanzar sin esperar a un push:
 curl -X POST -H "Authorization: Bearer $TOKEN_API" http://localhost:9000/api/aplicaciones/appconfig/desplegar
 ```
 
-Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las variables nuevas se aplican en el siguiente despliegue.
+Tras cambiar `aplicaciones.json` o `.env`, ejecuta `docker compose up -d --force-recreate deployer` (`restart` no relee `.env`). Las variables nuevas se aplican en el siguiente despliegue.
 
 ## Qué necesita una aplicación
 
@@ -45,7 +45,7 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 
 1. Arranca las bases de datos: `docker compose up -d mysql` en AppConfig-OFM y `docker compose up -d mysql redis` en SSO-OFM. Crean las redes `appconfig_default` y `sso-ofm_default` (la segunda toma el nombre de la carpeta).
 2. Despliega `appconfig` y crea en su panel el proyecto y la API key del SSO, como explica el README de SSO-OFM.
-3. Pon la key en `aplicaciones.json`, ejecuta `docker compose restart deployer` y despliega `sso`.
+3. Pon la key en `.env` (`SSO_APPCONFIG_KEY`), ejecuta `docker compose up -d --force-recreate deployer` y despliega `sso`.
 
 `172.16.0.0/12` cubre las redes que Docker suele crear, de donde llega el tráfico del proxy. Compruébalo con `docker network inspect zerodeployer` y cámbialo si usas otro rango.
 
@@ -68,6 +68,8 @@ Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las
 | `MemoriaMb`, `Cpus` | `512`, `1` | Límite de cada contenedor. Si supera la memoria, se reinicia. Durante un despliegue conviven dos |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
+| `AppConfigUrl`, `AppConfigKey` | | Lee más variables de AppConfig en cada despliegue |
+| `ComandoMigracion`, `MigracionTimeoutMinutos` | Ninguno, `10` | Lista con el comando, por ejemplo `["--migrar"]`. Sustituye al `CMD` de la imagen, no a su `ENTRYPOINT` |
 
 ## Esperar a los tests
 
@@ -76,6 +78,26 @@ Con `EsperarTests`, el push se queda en `EsperandoTests` hasta que terminan todo
 - **Si alguno falla, no aparece ninguno o vence el plazo, no se despliega** y se avisa. Tras relanzarlos en GitHub, despliega a mano: no llega otro webhook.
 - **Si la rama avanza mientras tanto**, se abandona ese commit y se sigue con el nuevo.
 - **Los despliegues a mano no esperan**, para poder volver atrás con urgencia.
+
+## Secretos y variables
+
+Cualquier texto de `aplicaciones.json` puede llevar `${NOMBRE}`, que se sustituye por ese valor de `.env`. Si falta, el deployer no arranca y dice cuál es. Para un `${` literal, escribe `$${`.
+
+Con `AppConfigUrl` y `AppConfigKey`, además, cada despliegue lee las variables de AppConfig: `Correo:Servidor` llega como `Correo__Servidor`.
+
+- Si una está en los dos sitios, gana la de `aplicaciones.json`.
+- Si AppConfig no responde, el despliegue falla y producción no se toca.
+- Un cambio en AppConfig se aplica en el siguiente despliegue. Al volver a un commit anterior se usan los valores de ahora.
+- Los flags no se incluyen: cambian sin desplegar, así que léelos con el SDK.
+- El propio AppConfig no puede usarlo: necesita sus secretos antes de arrancar.
+
+## Migraciones
+
+`ComandoMigracion` se ejecuta con la imagen nueva, sus variables y sus redes, antes de arrancarla. Si falla, no se despliega.
+
+- **La versión anterior sigue atendiendo durante y después de la migración**, así que los cambios tienen que servir para las dos.
+- **Tiene que poder repetirse**: si el deployer se reinicia a mitad, espera a que acabe la que estaba en marcha y la vuelve a lanzar.
+- **No se ejecuta al volver a un commit anterior**, y ninguna vuelta atrás deshace la base de datos.
 
 ## Uso del servidor
 
@@ -114,7 +136,7 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 ## Seguridad
 
 - **El deployer controla Docker, y eso equivale a ser root en el servidor.** Quien pueda hacer push a una rama desplegada ejecuta código en él: protege esas ramas.
-- `aplicaciones.json` contiene secretos. Está en `.gitignore`; limita también sus permisos en el servidor.
+- **Los secretos van en `.env`, en texto plano.** Está en `.gitignore`, igual que `aplicaciones.json`. En el servidor: `chmod 600 .env aplicaciones.json`.
 - Los avisos no incluyen logs, porque podrían contener secretos.
 - Las aplicaciones comparten red con el proxy y se ven entre ellas. No sirve para alojar código de terceros.
 
@@ -126,4 +148,4 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`). GitHub Actions ejecuta las dos cosas en cada PR.
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`, `migraciones`). GitHub Actions ejecuta las dos cosas en cada PR.

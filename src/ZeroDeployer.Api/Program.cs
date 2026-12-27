@@ -9,6 +9,7 @@ using ZeroDeployer.Domain;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile(builder.Configuration["ZeroDeployer:FicheroAplicaciones"] ?? "/config/aplicaciones.json", optional: false);
+Secretos.Resolver(builder.Configuration, "Aplicaciones", Environment.GetEnvironmentVariable);
 var servicios = builder.Services;
 
 var aplicaciones = (builder.Configuration.GetSection("Aplicaciones").Get<List<Aplicacion>>() ?? []).Select(a => a.Validar()).ToList();
@@ -27,6 +28,7 @@ servicios.AddSingleton<IRegistro, RegistroFicheros>();
 servicios.AddSingleton<IGit, Git>();
 servicios.AddSingleton<ApiGitHub>(s => new(new HttpClient { BaseAddress = new(s.GetRequiredService<IOptions<Opciones>>().Value.ApiGitHub), Timeout = TimeSpan.FromSeconds(10) }, s.GetRequiredService<ILogger<ApiGitHub>>()));
 servicios.AddSingleton<ITests>(s => s.GetRequiredService<ApiGitHub>()).AddSingleton<IEstadoCommit>(s => s.GetRequiredService<ApiGitHub>());
+servicios.AddSingleton<IVariables>(new AppConfig(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
 servicios.AddSingleton<IContenedores, Docker>();
 servicios.AddSingleton<Caddy>().AddSingleton<IProxy>(s => s.GetRequiredService<Caddy>());
 servicios.AddSingleton<ISondaSalud>(new SondaHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }));
