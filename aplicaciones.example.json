@@ -1,0 +1,22 @@
+{
+  "Aplicaciones": [
+    {
+      "Nombre": "appconfig",
+      "Repositorio": "OFM24/AppConfig-OFM",
+      "Rama": "main",
+      "TokenGit": "",
+      "Dominios": [ "config.example.com" ],
+      "PuertoInterno": 8080,
+      "PuertoBlue": 8081,
+      "PuertoGreen": 8082,
+      "RutaSalud": "/health",
+      "Redes": [ "appconfig_default" ],
+      "Variables": {
+        "ConnectionStrings__AppConfig": "Server=mysql;Database=appconfig;User ID=appconfig;Password=<contraseña>",
+        "AppConfig__ClaveMaestra": "<32 bytes en base64>",
+        "APPCONFIG_ADMIN_USER": "admin",
+        "APPCONFIG_ADMIN_PASSWORD": "<mínimo 12 caracteres>"
+      }
+    }
+  ]
+}

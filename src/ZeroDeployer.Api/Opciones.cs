@@ -1,0 +1,35 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace ZeroDeployer.Api;
+
+public class Opciones
+{
+    /// <summary>El mismo que se escribe en el webhook de GitHub.</summary>
+    [Required, MinLength(32)] public string SecretoWebhook { get; set; } = "";
+
+    /// <summary>Para la API de consulta y despliegue manual.</summary>
+    [Required, MinLength(32)] public string TokenApi { get; set; } = "";
+    public string Datos { get; set; } = "/datos";
+
+    /// <summary>Socket de la API de administración de Caddy.</summary>
+    public string SocketCaddy { get; set; } = "/run/caddy/admin.sock";
+
+    /// <summary>Con true, Caddy atiende en 443 y obtiene los certificados. Con false, solo HTTP en el 80.</summary>
+    public bool Https { get; set; } = true;
+
+    /// <summary>Dominio en el que el proxy publica /webhooks/github. Vacío: no se publica.</summary>
+    public string? Dominio { get; set; }
+
+    /// <summary>Red de Docker que comparten el proxy, este servicio y las aplicaciones.</summary>
+    public string Red { get; set; } = "zerodeployer";
+    public int ImagenesConservadas { get; set; } = 5;
+    public OpcionesAvisos Avisos { get; set; } = new();
+}
+
+public class OpcionesAvisos
+{
+    /// <summary>Recibe un POST con JSON.</summary>
+    public string? Webhook { get; set; }
+    public string? TelegramToken { get; set; }
+    public string? TelegramChat { get; set; }
+}

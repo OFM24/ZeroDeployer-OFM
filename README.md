@@ -1,1 +1,96 @@
 # ZeroDeployer-OFM
+
+Mini-PaaS que despliega tus aplicaciones sin cortes al hacer `git push`. Blue-green con Docker, Caddy como proxy inverso y ASP.NET Core 9.
+
+## Qué hace con cada push
+
+1. **Valida** la firma `X-Hub-Signature-256` (HMAC-SHA256) sobre el contenido exacto y en tiempo constante.
+2. **Encola** el commit. Cada aplicación despliega de uno en uno; si llegan varios mientras tanto, solo espera el último.
+3. **Construye** `mi-app:<sha>` desde ese commit en un directorio temporal.
+4. **Arranca Green** con sus variables de entorno, sin tráfico público.
+5. **Comprueba** la ruta de salud cada 2 s durante 30 s como máximo. Solo vale un `200`.
+   - Si falla, guarda los logs, borra Green y avisa. Blue no se ha tocado.
+6. **Cambia el tráfico** en caliente con la API de Caddy, en una sola operación.
+7. **Drena**: espera 12 s, envía `SIGTERM` a Blue y lo borra.
+
+En el siguiente despliegue los colores se intercambian. Los tiempos se ajustan por aplicación.
+
+## Puesta en marcha
+
+En un servidor Linux con Docker, o en local con Docker Desktop:
+
+1. Copia `.env.example` a `.env` y `aplicaciones.example.json` a `aplicaciones.json`, y rellénalos. Para probar en local, pon `HTTPS=false` y usa dominios `*.localhost`.
+2. Ejecuta `docker compose up -d --build`.
+3. En GitHub, en *Settings → Webhooks* del repositorio, añade `https://<DOMINIO_WEBHOOK>/webhooks/github`, tipo `application/json`, el secreto de `SECRETO_WEBHOOK` y solo el evento *push*.
+
+El primer despliegue se puede lanzar sin esperar a un push:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN_API" http://localhost:9000/api/aplicaciones/appconfig/desplegar
+```
+
+Tras cambiar `aplicaciones.json`, ejecuta `docker compose restart deployer`. Las variables nuevas se aplican en el siguiente despliegue.
+
+## Qué necesita una aplicación
+
+- Un `Dockerfile` en el repositorio.
+- Una ruta de salud que responda `200` solo cuando ya puede atender.
+- Terminar las peticiones en curso al recibir `SIGTERM`. ASP.NET Core ya lo hace.
+- Convivir unos segundos con su versión anterior. **Los cambios de base de datos tienen que ser compatibles con las dos.**
+
+## Ajustes de cada aplicación
+
+| Ajuste | Por defecto | |
+| --- | --- | --- |
+| `Nombre`, `Repositorio`, `Dominios` | Obligatorios | |
+| `Rama` | `main` | |
+| `TokenGit` | | Token de solo lectura (*Contents: read*) si el repositorio es privado |
+| `Dockerfile` | `Dockerfile` | |
+| `PuertoInterno` | `8080` | Donde escucha la aplicación dentro del contenedor |
+| `PuertoBlue`, `PuertoGreen` | | Publican cada color en `127.0.0.1` para mirarlo desde el servidor. El tráfico no pasa por ellos |
+| `RutaSalud`, `SaludIntervaloSegundos`, `SaludTimeoutSegundos` | `/health`, `2`, `30` | |
+| `DrenajeSegundos`, `ParadaSegundos` | `12`, `30` | Espera antes del `SIGTERM`, y margen antes de forzar la parada |
+| `BuildTimeoutMinutos` | `15` | |
+| `Redes` | | Redes de Docker adicionales, como la de su base de datos |
+| `Variables` | | Variables de entorno |
+
+## API
+
+En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publica el webhook.
+
+| Ruta | Uso |
+| --- | --- |
+| `GET /api/despliegues?aplicacion=` | Los 50 últimos |
+| `GET /api/despliegues/{id}`, `GET …/{id}/log` | Detalle, y log con el build y los errores |
+| `POST /api/aplicaciones/{nombre}/desplegar?sha=` | Despliega la rama o, con `sha`, vuelve a ese commit. Si su imagen se conserva (las 5 últimas), no se reconstruye |
+
+## Arquitectura
+
+| Proyecto | Contenido | Depende de |
+| --- | --- | --- |
+| `ZeroDeployer.Domain` | `Aplicacion`, `CommitSha` y `Despliegue` con sus estados | Nada |
+| `ZeroDeployer.Application` | `SolicitarDespliegue`, `Cola`, `Desplegar` y los puertos | `Domain` |
+| `ZeroDeployer.Api` | Entrada web y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
+
+- **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
+- **Qué color está activo lo dice Caddy**, no un fichero propio que podría contradecirlo.
+- **Si el deployer se cae a mitad**, al volver borra lo que quedó a medias y repite el despliegue.
+- **Un webhook repetido no puede devolver un commit antiguo:** solo se despliega si es la punta de la rama.
+
+## Seguridad
+
+- **El deployer controla Docker, y eso equivale a ser root en el servidor.** Quien pueda hacer push a una rama desplegada ejecuta código en él: protege esas ramas.
+- `aplicaciones.json` contiene secretos. Está en `.gitignore`; limita también sus permisos en el servidor.
+- Los avisos no incluyen logs, porque podrían contener secretos.
+- Las aplicaciones comparten red con el proxy y se ven entre ellas. No sirve para alojar código de terceros.
+
+## Límites conocidos
+
+- Un solo servidor y una sola instancia del deployer.
+- Sin volúmenes: las aplicaciones deben guardar sus datos fuera, por ejemplo en una base de datos.
+- Las conexiones largas (SSE, WebSocket) se cortan al retirar la versión antigua, y el cliente tiene que reconectar.
+- .NET 9 está fuera de soporte: conviene migrar a .NET 10.
+
+## Tests
+
+`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar (minuto y medio).
