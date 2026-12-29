@@ -145,7 +145,8 @@ async function trafico() {
   comprobar((await pedir('/api/despliegues', { host: 'deploy.localhost', cabeceras: { Authorization: 'Bearer ' + token } })).texto === '', 'el proxy no publica la API');
 
   const panel = await pedir('/', { puerto: API });
-  comprobar(panel.estado === 200 && panel.texto.includes('app.js') && (await pedir('/app.js', { puerto: API })).estado === 200, 'sirve el panel');
+  const guion = /src="(\/assets\/[^"]+\.js)"/.exec(panel.texto)?.[1];
+  comprobar(panel.estado === 200 && guion && (await pedir(guion, { puerto: API })).estado === 200, 'sirve el panel');
   comprobar((await pedir('/', { host: 'deploy.localhost' })).texto === '', 'el proxy no publica el panel');
 
   console.log('Primer despliegue');
