@@ -1,4 +1,7 @@
 bin/
+node_modules/
+# Lo genera el panel: npm run build en web.
+src/ZeroDeployer.Api/wwwroot/
 obj/
 .vs/
 .idea/

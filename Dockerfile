@@ -1,7 +1,16 @@
+FROM node:24-alpine AS front
+WORKDIR /repo/web
+COPY web/package.json web/package-lock.json ./
+COPY web/vendor/ vendor/
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS compilacion
 WORKDIR /repo
 COPY Directory.Build.props nuget.config ./
 COPY src/ src/
+COPY --from=front /repo/src/ZeroDeployer.Api/wwwroot src/ZeroDeployer.Api/wwwroot
 RUN dotnet publish src/ZeroDeployer.Api -c Release -o /app
 
 FROM docker:28-cli AS docker

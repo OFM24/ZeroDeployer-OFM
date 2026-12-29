@@ -36,6 +36,8 @@ Tras cambiar `aplicaciones.json` o `.env`, ejecuta `docker compose up -d --force
 
 Ábrelo en `http://localhost:9000` y entra con `TOKEN_API`. Muestra qué color recibe el tráfico en cada aplicación, si responde, el historial y el log de cada despliegue en directo. También despliega la rama o un commit concreto, y vuelve a una versión anterior.
 
+Está en `web`, con React y los componentes de UI-OFM (incluidos en `web/vendor`). Docker lo compila con lo demás. Para desarrollarlo contra un ZeroDeployer en marcha: `cd web`, `npm ci` y `npm run dev`; con otra dirección, define antes `API`.
+
 Solo escucha en el propio servidor. Desde otro equipo, abre antes un túnel: `ssh -L 9000:localhost:9000 usuario@servidor`.
 
 ## Qué necesita una aplicación
@@ -130,7 +132,7 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 | --- | --- | --- |
 | `ZeroDeployer.Domain` | `Aplicacion`, `CommitSha` y `Despliegue` con sus estados | Nada |
 | `ZeroDeployer.Application` | `SolicitarDespliegue`, `ConsultarAplicaciones`, `Cola`, `Desplegar` y los puertos | `Domain` |
-| `ZeroDeployer.Api` | Entrada web, panel (`wwwroot`, sin dependencias ni compilación) y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
+| `ZeroDeployer.Api` | Entrada web, panel y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
 
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
 - **El destino del tráfico es un fichero que Caddy lee en cada petición**, en el volumen que comparte con el deployer. Es la única fuente de verdad sobre qué color está activo.
@@ -155,4 +157,4 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 ## Tests
 
-`dotnet test` no necesita Docker. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`, `migraciones`). GitHub Actions ejecuta las dos cosas en cada PR.
+`dotnet test` no necesita Docker, ni `npm test` en `web`, que prueba el panel. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`, `migraciones`). GitHub Actions ejecuta las dos cosas en cada PR.

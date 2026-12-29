@@ -1,5 +1,7 @@
 **/bin
 **/obj
+**/node_modules
+src/ZeroDeployer.Api/wwwroot
 .git
 .vs
 .env
