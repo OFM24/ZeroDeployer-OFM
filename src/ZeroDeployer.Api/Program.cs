@@ -58,7 +58,7 @@ app.UseExceptionHandler();
 app.Use((http, siguiente) =>
 {
     // Los logs que muestra el panel los escriben las aplicaciones: aunque uno colara HTML, no podría ejecutar nada.
-    http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     http.Response.Headers.XContentTypeOptions = "nosniff";
     http.Response.Headers["Referrer-Policy"] = "no-referrer";
     http.Response.Headers.CacheControl = "no-cache"; // Tras actualizar, el navegador no se queda con el panel anterior.
