@@ -64,6 +64,9 @@ public sealed partial record Aplicacion
     public int MemoriaMb { get; init; } = 512;
     public decimal Cpus { get; init; } = 1;
 
+    /// <summary>Permisos de Linux que conserva el contenedor. Por defecto, ninguno: solo hacen falta si arranca como root y cambia de usuario.</summary>
+    public IReadOnlyList<string> Capacidades { get; init; } = [];
+
     /// <summary>Redes de Docker adicionales, por ejemplo la de su base de datos.</summary>
     public IReadOnlyList<string> Redes { get; init; } = [];
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>();
@@ -75,6 +78,9 @@ public sealed partial record Aplicacion
     /// <summary>Se ejecuta con la imagen nueva antes de arrancarla. Vacío: no hay migraciones.</summary>
     public IReadOnlyList<string> ComandoMigracion { get; init; } = [];
     public int MigracionTimeoutMinutos { get; init; } = 10;
+
+    // Las que Docker da por defecto y usan las imágenes que arrancan como root. Ninguna sirve para salir del contenedor.
+    private static readonly string[] Permitidas = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"];
 
     public string UrlGit => Url ?? $"https://github.com/{Repositorio}.git";
     public int? Puerto(Color color) => color == Color.Blue ? PuertoBlue : PuertoGreen;
@@ -92,6 +98,7 @@ public sealed partial record Aplicacion
         Exigir(SaludIntervaloSegundos > 0 && SaludTimeoutSegundos > 0 && BuildTimeoutMinutos > 0 && MigracionTimeoutMinutos > 0 && TestsTimeoutMinutos > 0 && TestsIntervaloSegundos > 0 && DrenajeSegundos >= 0 && ParadaSegundos >= 0, "Tiempo no válido");
         Exigir(!(EsperarTests || PublicarEstado) || TokenGit is { Length: > 0 }, "EsperarTests y PublicarEstado necesitan TokenGit");
         Exigir(MemoriaMb >= 16 && Cpus > 0, "MemoriaMb (mínimo 16) o Cpus no válido");
+        Exigir(Capacidades.All(c => Permitidas.Contains(c)), "Capacidades: solo se admiten " + string.Join(", ", Permitidas));
         Exigir(string.IsNullOrEmpty(AppConfigUrl) == string.IsNullOrEmpty(AppConfigKey), "AppConfigUrl y AppConfigKey van juntas");
         Exigir(string.IsNullOrEmpty(AppConfigUrl) || (Uri.TryCreate(AppConfigUrl, UriKind.Absolute, out var config) && config.Scheme is "https" or "http"), "AppConfigUrl no válida");
         // Estas cambiarían el comportamiento del cliente de Docker que arranca el contenedor.

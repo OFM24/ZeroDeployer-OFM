@@ -154,6 +154,7 @@ async function trafico() {
   comprobar((await webhook(v1)).estado === 202, 'acepta el push');
   comprobar((await terminado(v1)).estado === 'Completado', 'v1 completado');
   comprobar(docker('inspect', `zd-${APP}-blue`, '--format', '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}') === '209715200 209715200 500000000', 'con sus límites de memoria y CPU');
+  comprobar(docker('inspect', `zd-${APP}-blue`, '--format', '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}}') === '[ALL] [no-new-privileges] 512', 'sin permisos de más');
   comprobar((await pedir('/')).texto === 'v1 hola "mundo" $HOME', 'responde v1 con sus variables de entorno');
 
   console.log('Blue-green con tráfico');

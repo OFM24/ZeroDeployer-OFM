@@ -74,9 +74,10 @@ Solo escucha en el propio servidor. Desde otro equipo, abre antes un túnel: `ss
 | `DrenajeSegundos`, `ParadaSegundos` | `30`, `30` | Espera antes del `SIGTERM`, durante la que se puede volver atrás, y margen antes de forzar la parada |
 | `BuildTimeoutMinutos` | `15` | |
 | `MemoriaMb`, `Cpus` | `512`, `1` | Límite de cada contenedor. Si supera la memoria, se reinicia. Durante un despliegue conviven dos |
+| `Capacidades` | | Permisos de Linux que necesita la aplicación, por ejemplo `["SETUID", "SETGID"]`. Los contenedores arrancan sin ninguno, sin poder ganarlos y con 512 procesos como mucho |
 | `Redes` | | Redes de Docker adicionales, como la de su base de datos |
 | `Variables` | | Variables de entorno |
-| `AppConfigUrl`, `AppConfigKey` | | Lee más variables de AppConfig en cada despliegue |
+| `AppConfigUrl`, `AppConfigKey` | | Lee más variables de AppConfig en cada despliegue. Usa `https`: viajan secretos |
 | `ComandoMigracion`, `MigracionTimeoutMinutos` | Ninguno, `10` | Lista con el comando, por ejemplo `["--migrar"]`. Sustituye al `CMD` de la imagen, no a su `ENTRYPOINT` |
 
 ## Esperar a los tests
