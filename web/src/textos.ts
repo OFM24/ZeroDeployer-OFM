@@ -1,8 +1,19 @@
 import type { Aplicacion, Despliegue, Estado } from './tipos';
 
 export const ESTADOS: Record<Estado, string> = {
-  EnCola: 'En cola', EsperandoTests: 'Esperando tests', Construyendo: 'Construyendo', Migrando: 'Migrando', Arrancando: 'Arrancando', Verificando: 'Verificando', CambiandoTrafico: 'Cambiando tráfico',
-  Drenando: 'Drenando', Revirtiendo: 'Volviendo atrás', Completado: 'Completado', Fallido: 'Fallido', Cancelado: 'Cancelado', Revertido: 'Revertido'
+  EnCola: 'En cola',
+  EsperandoTests: 'Esperando tests',
+  Construyendo: 'Construyendo',
+  Migrando: 'Migrando',
+  Arrancando: 'Arrancando',
+  Verificando: 'Verificando',
+  CambiandoTrafico: 'Cambiando tráfico',
+  Drenando: 'Drenando',
+  Revirtiendo: 'Volviendo atrás',
+  Completado: 'Completado',
+  Fallido: 'Fallido',
+  Cancelado: 'Cancelado',
+  Revertido: 'Revertido'
 };
 
 export const corto = (sha: string) => sha.slice(0, 8);
@@ -23,7 +34,7 @@ export function hace(fecha: string) {
 
 export const esFallo = (estado: Estado) => estado === 'Fallido' || estado === 'Revertido';
 export const haFallado = (d: Despliegue) => esFallo(d.estado);
-export const tardo = (d: Despliegue) => d.terminado ? duracion((Date.parse(d.terminado) - Date.parse(d.creado)) / 1000) : '';
+export const tardo = (d: Despliegue) => (d.terminado ? duracion((Date.parse(d.terminado) - Date.parse(d.creado)) / 1000) : '');
 
 /** El despliegue sin terminar de una aplicación. Si hay uno en marcha y otro en cola, el que está en marcha. */
 export const enCurso = (lista: readonly Despliegue[], app: string) => {
@@ -32,7 +43,7 @@ export const enCurso = (lista: readonly Despliegue[], app: string) => {
 };
 
 export function resumen(apps: readonly Aplicacion[], lista: readonly Despliegue[]) {
-  const n = (x: number, uno: string, varios: string) => x === 1 ? `1 aplicación ${uno}` : `${x} aplicaciones ${varios}`;
+  const n = (x: number, uno: string, varios: string) => (x === 1 ? `1 aplicación ${uno}` : `${x} aplicaciones ${varios}`);
   const caidas = apps.filter(a => a.fallo).length;
   if (caidas) return n(caidas, 'no responde', 'no responden');
   const dudas = apps.filter(a => a.error).length;
@@ -45,6 +56,7 @@ export function resumen(apps: readonly Aplicacion[], lista: readonly Despliegue[
 /** Un commit escrito a mano, ya limpio. */
 export function leerSha(texto: string) {
   const sha = texto.trim().toLowerCase();
-  if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new Error('Escribe el SHA completo: 40 caracteres, o 64 si el repositorio usa SHA-256.');
+  if (!/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(sha))
+    throw new Error('Escribe el SHA completo: 40 caracteres, o 64 si el repositorio usa SHA-256.');
   return sha;
 }

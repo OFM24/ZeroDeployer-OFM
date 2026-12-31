@@ -7,30 +7,37 @@ public enum Estado
     Arrancando = 3,
     Verificando = 4,
     CambiandoTrafico = 5,
+
     /// <summary>La versión nueva ya recibe el tráfico; falta retirar la antigua.</summary>
     Drenando = 6,
     Completado = 7,
     Fallido = 8,
+
     /// <summary>No llegó a hacer falta: otro commit lo sustituyó.</summary>
     Cancelado = 9,
+
     /// <summary>Falló con tráfico real: la anterior vuelve a atender.</summary>
     Revertido = 10,
+
     /// <summary>
     /// Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un
     /// reinicio.
     /// </summary>
     Revirtiendo = 11,
+
     /// <summary>Antes de construir. Su número no sigue el orden porque los guardados ya usan los demás.</summary>
     EsperandoTests = 12,
+
     /// <summary>Entre construir y arrancar.</summary>
-    Migrando = 13
+    Migrando = 13,
 }
 
 public enum Origen
 {
     Webhook = 1,
+
     /// <summary>Pedido por la API: puede ser cualquier commit, también uno anterior.</summary>
-    Manual = 2
+    Manual = 2,
 }
 
 /// <summary>Intento de poner un commit en producción. Solo avanza; al terminar no cambia más.</summary>
@@ -55,7 +62,7 @@ public class Despliegue
         // Fallido solo si no se ha podido ni guardar que empezaba el drenaje.
         [Estado.Drenando] = [Estado.Revirtiendo, Estado.Completado, Estado.Fallido],
         // Completado si no se ha podido volver atrás: la nueva sigue en producción.
-        [Estado.Revirtiendo] = [Estado.Revertido, Estado.Completado]
+        [Estado.Revirtiendo] = [Estado.Revertido, Estado.Completado],
     };
 
     private Despliegue() { }
@@ -77,21 +84,43 @@ public class Despliegue
     /// Recupera uno guardado tal como esté: el historial se tiene que poder leer aunque hoy ya no se pudiera llegar a ese
     /// estado.
     /// </summary>
-    public static Despliegue Restaurar(string id, string aplicacion, CommitSha sha, Origen origen, Estado estado, Color? color, string? motivo, DateTime creado, DateTime? terminado) => new()
-    {
-        Id = id, Aplicacion = aplicacion, Sha = sha, Origen = origen, Estado = estado, Color = color, Motivo = motivo, Creado = creado, Terminado = terminado
-    };
+    public static Despliegue Restaurar(
+        string id,
+        string aplicacion,
+        CommitSha sha,
+        Origen origen,
+        Estado estado,
+        Color? color,
+        string? motivo,
+        DateTime creado,
+        DateTime? terminado
+    ) =>
+        new()
+        {
+            Id = id,
+            Aplicacion = aplicacion,
+            Sha = sha,
+            Origen = origen,
+            Estado = estado,
+            Color = color,
+            Motivo = motivo,
+            Creado = creado,
+            Terminado = terminado,
+        };
 
     public void Avanzar(Estado siguiente, Color? color = null)
     {
-        if (EsFinal(siguiente) || !PuedePasarA(siguiente)) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
-        if (TieneContenedor(siguiente) && (color ?? Color) is null) throw new DominioException($"Un despliegue no puede pasar a {siguiente} sin color.");
+        if (EsFinal(siguiente) || !PuedePasarA(siguiente))
+            throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
+        if (TieneContenedor(siguiente) && (color ?? Color) is null)
+            throw new DominioException($"Un despliegue no puede pasar a {siguiente} sin color.");
         (Estado, Color) = (siguiente, color ?? Color);
     }
 
     public void Terminar(Estado final, string? motivo, DateTime ahoraUtc)
     {
-        if (!EsFinal(final) || !PuedePasarA(final)) throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
+        if (!EsFinal(final) || !PuedePasarA(final))
+            throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
         (Estado, Motivo, Terminado) = (final, motivo, ahoraUtc);
     }
 
@@ -102,12 +131,13 @@ public class Despliegue
     /// <param name="enProduccion">Su versión es la que recibe el tráfico.</param>
     public void CerrarInterrumpido(bool enProduccion, string motivo, DateTime ahoraUtc)
     {
-        if (HaTerminado) throw new DominioException($"Un despliegue {Estado} no se puede cerrar como interrumpido.");
+        if (HaTerminado)
+            throw new DominioException($"Un despliegue {Estado} no se puede cerrar como interrumpido.");
         var final = Estado switch
         {
             Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo when enProduccion => Estado.Completado,
             Estado.Revirtiendo => Estado.Revertido,
-            _ => Estado.Cancelado
+            _ => Estado.Cancelado,
         };
         (Estado, Motivo, Terminado) = (final, motivo, ahoraUtc);
     }

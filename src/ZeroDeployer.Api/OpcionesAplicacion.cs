@@ -50,7 +50,8 @@ public sealed record OpcionesAplicacion
             limites: new(MemoriaMb, Cpus, Capacidades),
             migracion: new(ComandoMigracion, MigracionTimeoutMinutos),
             redes: Redes,
-            entorno: new(Variables, AppConfigUrl, AppConfigKey));
+            entorno: new(Variables, AppConfigUrl, AppConfigKey)
+        );
 
     /// <summary>Solo el nombre: lo demás incluye tokens y contraseñas.</summary>
     public override string ToString() => $"Aplicación '{Nombre}'";
@@ -60,7 +61,8 @@ public sealed record OpcionesAplicacion
     {
         var opciones = configuracion.GetSection("Aplicaciones").Get<List<OpcionesAplicacion>>() ?? [];
         var aplicaciones = opciones.Select(o => o.Crear()).ToList();
-        if (aplicaciones.Count == 0) throw new DominioException("No hay ninguna aplicación en aplicaciones.json.");
+        if (aplicaciones.Count == 0)
+            throw new DominioException("No hay ninguna aplicación en aplicaciones.json.");
         ConjuntoAplicaciones.ExigirDistintas(aplicaciones);
         return aplicaciones;
     }

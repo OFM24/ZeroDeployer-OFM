@@ -1,7 +1,10 @@
 import { ErrorApi, crearApi, type Metodo } from '@ofm24/ui';
 import { useSyncExternalStore } from 'react';
 
-interface Sesion { token: string | null; motivo: string }
+interface Sesion {
+  token: string | null;
+  motivo: string;
+}
 
 // sessionStorage y no una cookie: las cookies se comparten entre puertos y aquí las aplicaciones están en otros puertos del mismo equipo.
 let sesion: Sesion = { token: sessionStorage.getItem('token'), motivo: '' };
@@ -51,8 +54,9 @@ export async function entrar(token: string) {
 
 export async function pedir<T>(metodo: Metodo, ruta: string, señal?: AbortSignal, caducado = 'El token no es válido.') {
   const { token } = sesion;
-  try { return await pedirCon<T>(token ?? '', metodo, ruta, señal); }
-  catch (error) {
+  try {
+    return await pedirCon<T>(token ?? '', metodo, ruta, señal);
+  } catch (error) {
     // Una respuesta atrasada no debe cerrar la sesión que se haya abierto después.
     if (error instanceof ErrorApi && error.estado === 401 && token === sesion.token) salir(caducado);
     throw error;

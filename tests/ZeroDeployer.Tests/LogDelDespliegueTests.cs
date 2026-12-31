@@ -11,12 +11,21 @@ public class LogDelDespliegueTests
 {
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40));
     private static readonly CommitSha B = CommitSha.Crear(new('b', 40));
-    private static readonly OpcionesAplicacion App = Ejemplos.Tienda with { DrenajeSegundos = 2, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 5 };
+    private static readonly OpcionesAplicacion App = Ejemplos.Tienda with
+    {
+        DrenajeSegundos = 2,
+        SaludIntervaloSegundos = 1,
+        SaludTimeoutSegundos = 5,
+    };
 
     private readonly ServidorFalso _servidor = new();
 
     /// <summary>B sobre A, que está en Blue.</summary>
-    private async Task<Despliegue> DesplegarSobreBlueAsync(OpcionesAplicacion? app = null, Origen origen = Origen.Manual, CancellationToken ct = default)
+    private async Task<Despliegue> DesplegarSobreBlueAsync(
+        OpcionesAplicacion? app = null,
+        Origen origen = Origen.Manual,
+        CancellationToken ct = default
+    )
     {
         (_servidor.Activo, _servidor.Contenedores[Color.Blue], _servidor.Punta) = (Color.Blue, new(A, true), B);
         var d = new Despliegue(App.Nombre, B, origen, DateTime.UtcNow);
@@ -31,7 +40,12 @@ public class LogDelDespliegueTests
     [Fact]
     public async Task Con_todas_las_fases()
     {
-        var tests = new Queue<ResultadoTests>([new(EstadoTests.SinEmpezar), new(EstadoTests.EnMarcha, "CI"), new(EstadoTests.EnMarcha, "CI"), new(EstadoTests.Superados)]);
+        var tests = new Queue<ResultadoTests>([
+            new(EstadoTests.SinEmpezar),
+            new(EstadoTests.EnMarcha, "CI"),
+            new(EstadoTests.EnMarcha, "CI"),
+            new(EstadoTests.Superados),
+        ]);
         _servidor.Tests = tests.Dequeue;
         _servidor.Externas = () => new() { ["B"] = "x" };
         var salud = new Queue<string?>(["no acepta conexiones", null, null, "HTTP 503", null]);
@@ -57,7 +71,8 @@ public class LogDelDespliegueTests
             "== Drenando",
             "Esperando 2 s a que Blue termine sus peticiones.",
             "/health: HTTP 503 (1 de 3)",
-            "== Completado");
+            "== Completado"
+        );
         Assert.Equal([Estado.EsperandoTests, Estado.Construyendo, Estado.Completado], _servidor.Publicados);
         Assert.Equal(1, _servidor.CachesLimpiadas);
     }
@@ -86,7 +101,8 @@ public class LogDelDespliegueTests
             "-- Logs de Green",
             "excepción al conectar",
             "--",
-            "== Revertido: La versión nueva ha dejado de estar sana con tráfico real: HTTP 500.");
+            "== Revertido: La versión nueva ha dejado de estar sana con tráfico real: HTTP 500."
+        );
         Assert.Equal([Estado.Construyendo, Estado.Revertido], _servidor.Publicados);
     }
 
@@ -97,7 +113,8 @@ public class LogDelDespliegueTests
         Assert.Equal(Estado.Fallido, (await DesplegarSobreBlueAsync(App with { SaludTimeoutSegundos = 2 })).Estado);
         Assert.EndsWith(
             "== Verificando\n/health: HTTP 500\n/health: HTTP 500\n-- Logs de Green\nexcepción al conectar\n--\n== Fallido: /health no ha respondido 200 en 2 s. Último intento: HTTP 500\n",
-            _servidor.Log);
+            _servidor.Log
+        );
     }
 
     [Fact]
@@ -115,10 +132,14 @@ public class LogDelDespliegueTests
         EnfermarConTrafico();
         _servidor.DespuesDeCambiar = () =>
         {
-            if (_servidor.Activo == Color.Blue) _servidor.AlConsultarActivo = () => throw new OperacionException("El proxy no responde.");
+            if (_servidor.Activo == Color.Blue)
+                _servidor.AlConsultarActivo = () => throw new OperacionException("El proxy no responde.");
         };
         var d = await DesplegarSobreBlueAsync(App with { DrenajeSegundos = 10 });
-        Assert.Equal((Estado.Completado, "La versión nueva ha dejado de estar sana con tráfico real: HTTP 500. El proxy no responde."), (d.Estado, d.Motivo));
+        Assert.Equal(
+            (Estado.Completado, "La versión nueva ha dejado de estar sana con tráfico real: HTTP 500. El proxy no responde."),
+            (d.Estado, d.Motivo)
+        );
         Assert.Equal(2, _servidor.Contenedores.Count);
         Assert.Equal("aviso Completado", _servidor.Pasos[^1]);
     }
@@ -128,12 +149,16 @@ public class LogDelDespliegueTests
     {
         _servidor.AlGuardar = d =>
         {
-            if (d.Estado == Estado.Drenando) throw new IOException("disco lleno");
+            if (d.Estado == Estado.Drenando)
+                throw new IOException("disco lleno");
         };
         var d = await DesplegarSobreBlueAsync();
         Assert.Equal(Estado.Fallido, d.Estado);
         Assert.Equal(2, _servidor.Contenedores.Count);
-        Assert.EndsWith("== CambiandoTrafico\nGreen está recibiendo tráfico: no se borra.\n== Fallido: Error inesperado. Mira el log del servicio.\n", _servidor.Log);
+        Assert.EndsWith(
+            "== CambiandoTrafico\nGreen está recibiendo tráfico: no se borra.\n== Fallido: Error inesperado. Mira el log del servicio.\n",
+            _servidor.Log
+        );
     }
 
     [Fact]

@@ -13,15 +13,19 @@ public static class CabecerasDeSeguridad
         "connect-src 'self'",
         "base-uri 'none'",
         "form-action 'none'",
-        "frame-ancestors 'none'");
+        "frame-ancestors 'none'"
+    );
 
-    public static void UsarCabecerasDeSeguridad(this WebApplication app) => app.Use((http, siguiente) =>
-    {
-        var cabeceras = http.Response.Headers;
-        cabeceras.ContentSecurityPolicy = Politica;
-        cabeceras.XContentTypeOptions = "nosniff";
-        cabeceras["Referrer-Policy"] = "no-referrer";
-        cabeceras.CacheControl = "no-cache"; // Tras actualizar, el navegador no se queda con el panel anterior.
-        return siguiente(http);
-    });
+    public static void UsarCabecerasDeSeguridad(this WebApplication app) =>
+        app.Use(
+            (http, siguiente) =>
+            {
+                var cabeceras = http.Response.Headers;
+                cabeceras.ContentSecurityPolicy = Politica;
+                cabeceras.XContentTypeOptions = "nosniff";
+                cabeceras["Referrer-Policy"] = "no-referrer";
+                cabeceras.CacheControl = "no-cache"; // Tras actualizar, el navegador no se queda con el panel anterior.
+                return siguiente(http);
+            }
+        );
 }

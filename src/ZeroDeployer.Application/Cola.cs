@@ -16,7 +16,10 @@ public class Cola
     public Cola(IReadOnlyList<Aplicacion> aplicaciones, IRegistro registro, TimeProvider reloj)
     {
         (_registro, _reloj) = (registro, reloj);
-        _carriles = aplicaciones.ToDictionary(a => a.Nombre, _ => Channel.CreateBounded<Despliegue>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest }, Sustituir));
+        _carriles = aplicaciones.ToDictionary(
+            a => a.Nombre,
+            _ => Channel.CreateBounded<Despliegue>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest }, Sustituir)
+        );
     }
 
     public Despliegue Encolar(Aplicacion app, CommitSha sha, Origen origen)

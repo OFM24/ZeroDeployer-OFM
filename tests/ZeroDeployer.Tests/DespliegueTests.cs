@@ -22,7 +22,7 @@ public class DespliegueTests
         [Estado.Completado] = [],
         [Estado.Fallido] = [],
         [Estado.Cancelado] = [],
-        [Estado.Revertido] = []
+        [Estado.Revertido] = [],
     };
 
     public static TheoryData<Estado> Todos => [.. Enum.GetValues<Estado>()];
@@ -38,7 +38,9 @@ public class DespliegueTests
         {
             var admitidos = new[] { Admite(d => d.Avanzar(hasta)), Admite(d => d.Terminar(hasta, null, Ahora)) };
             // Los finales se alcanzan terminando, no avanzando: si no, quedarían sin fecha.
-            var esperados = Permitidos[desde].Contains(hasta) ? new[] { Permitidos[hasta].Length > 0, Permitidos[hasta].Length == 0 } : [false, false];
+            var esperados = Permitidos[desde].Contains(hasta)
+                ? new[] { Permitidos[hasta].Length > 0, Permitidos[hasta].Length == 0 }
+                : [false, false];
             Assert.True(esperados.SequenceEqual(admitidos), $"{desde} → {hasta}");
         }
 
@@ -88,7 +90,7 @@ public class DespliegueTests
             {
                 (Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo, true) => Estado.Completado,
                 (Estado.Revirtiendo, false) => Estado.Revertido,
-                _ => Estado.Cancelado
+                _ => Estado.Cancelado,
             };
             Assert.Equal((esperado, "se reinició", Ahora), (d.Estado, d.Motivo, d.Terminado));
         }

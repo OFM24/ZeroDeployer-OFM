@@ -3,10 +3,20 @@ import { ESTADOS } from './textos';
 import type { Aplicacion, Despliegue, Estado } from './tipos';
 
 /** `segundo`: el del día, en UTC. */
-export interface Fase { estado: Estado; segundo: number }
-export interface Trozo { texto: string; fase?: Estado }
+export interface Fase {
+  estado: Estado;
+  segundo: number;
+}
+export interface Trozo {
+  texto: string;
+  fase?: Estado;
+}
 /** `leido`: caracteres recibidos, para pedir a partir de ahí. */
-export interface Registro { trozos: readonly Trozo[]; fases: readonly Fase[]; leido: number }
+export interface Registro {
+  trozos: readonly Trozo[];
+  fases: readonly Fase[];
+  leido: number;
+}
 
 export const VACIO: Registro = { trozos: [], fases: [], leido: 0 };
 
@@ -34,11 +44,25 @@ export function anadir(registro: Registro, texto: string): Registro {
   return { trozos, fases, leido: registro.leido + texto.length };
 }
 
-const PASOS = { EnCola: 'En cola', EsperandoTests: 'Tests', Construyendo: 'Construir', Migrando: 'Migrar', Arrancando: 'Arrancar', Verificando: 'Verificar', CambiandoTrafico: 'Cambiar tráfico', Drenando: 'Drenar' } satisfies Partial<Record<Estado, string>>;
+const PASOS = {
+  EnCola: 'En cola',
+  EsperandoTests: 'Tests',
+  Construyendo: 'Construir',
+  Migrando: 'Migrar',
+  Arrancando: 'Arrancar',
+  Verificando: 'Verificar',
+  CambiandoTrafico: 'Cambiar tráfico',
+  Drenando: 'Drenar'
+} satisfies Partial<Record<Estado, string>>;
 type NombrePaso = keyof typeof PASOS;
 const esPaso = (e: Estado): e is NombrePaso => Object.hasOwn(PASOS, e);
 
-export interface Paso { nombre: NombrePaso; texto: string; situacion: 'hecho' | 'ahora' | 'mal' | 'pendiente'; segundos: number | null }
+export interface Paso {
+  nombre: NombrePaso;
+  texto: string;
+  situacion: 'hecho' | 'ahora' | 'mal' | 'pendiente';
+  segundos: number | null;
+}
 
 /** Si ese paso forma parte del despliegue aunque todavía no haya llegado a él. */
 function seEspera(paso: NombrePaso, d: Despliegue, app?: Aplicacion) {

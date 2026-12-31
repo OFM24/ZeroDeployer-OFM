@@ -18,7 +18,8 @@ public class ConsultarDespliegues(IRegistro registro)
     /// <returns>Null si el despliegue no existe.</returns>
     public string? LeerLog(string id, int desde = 0)
     {
-        if (registro.Obtener(id) is null) return null;
+        if (registro.Obtener(id) is null)
+            return null;
         var log = registro.LeerLog(id);
         return desde > 0 ? log[Math.Min(desde, log.Length)..] : log;
     }

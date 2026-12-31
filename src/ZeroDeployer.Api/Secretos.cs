@@ -11,13 +11,23 @@ public static partial class Secretos
 {
     public static void Resolver(IConfigurationManager configuracion, string seccion, Func<string, string?> leer)
     {
-        var resueltos = configuracion.GetSection(seccion).AsEnumerable().Where(v => v.Value?.Contains("${") == true)
+        var resueltos = configuracion
+            .GetSection(seccion)
+            .AsEnumerable()
+            .Where(v => v.Value?.Contains("${") == true)
             .ToDictionary(v => v.Key, v => (string?)Resolver(v.Value!, v.Key, leer));
-        if (resueltos.Count > 0) configuracion.AddInMemoryCollection(resueltos);
+        if (resueltos.Count > 0)
+            configuracion.AddInMemoryCollection(resueltos);
     }
 
-    private static string Resolver(string texto, string donde, Func<string, string?> leer) => Referencia().Replace(texto, r =>
-        r.Value.StartsWith("$$") ? "${" : leer(r.Groups[1].Value) ?? throw new DominioException($"Falta {r.Groups[1].Value} en .env: la usa {donde}."));
+    private static string Resolver(string texto, string donde, Func<string, string?> leer) =>
+        Referencia()
+            .Replace(texto, r =>
+                r.Value.StartsWith("$$")
+                    ? "${"
+                    : leer(r.Groups[1].Value) ?? throw new DominioException($"Falta {r.Groups[1].Value} en .env: la usa {donde}.")
+            );
 
-    [GeneratedRegex(@"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)\}")] private static partial Regex Referencia();
+    [GeneratedRegex(@"\$\$\{|\$\{([A-Za-z_][A-Za-z0-9_]*)\}")]
+    private static partial Regex Referencia();
 }

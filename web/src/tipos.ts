@@ -1,6 +1,19 @@
 // Lo que responde la API (src/ZeroDeployer.Api/Respuestas.cs). RespuestasTests falla si dejan de coincidir.
 export type Color = 'Blue' | 'Green';
-export type Estado = 'EnCola' | 'EsperandoTests' | 'Construyendo' | 'Migrando' | 'Arrancando' | 'Verificando' | 'CambiandoTrafico' | 'Drenando' | 'Revirtiendo' | 'Completado' | 'Fallido' | 'Cancelado' | 'Revertido';
+export type Estado =
+  | 'EnCola'
+  | 'EsperandoTests'
+  | 'Construyendo'
+  | 'Migrando'
+  | 'Arrancando'
+  | 'Verificando'
+  | 'CambiandoTrafico'
+  | 'Drenando'
+  | 'Revirtiendo'
+  | 'Completado'
+  | 'Fallido'
+  | 'Cancelado'
+  | 'Revertido';
 
 export type Origen = 'Webhook' | 'Manual';
 

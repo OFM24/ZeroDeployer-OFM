@@ -11,7 +11,8 @@ public sealed class RegistroFicherosTests : IDisposable
     private readonly RegistroFicheros _registro;
     private DateTime _ahora = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    public RegistroFicherosTests() => _registro = new(Options.Create(new Opciones { Datos = _carpeta, DesplieguesConservados = 2 }), maximoLog: 1000);
+    public RegistroFicherosTests() =>
+        _registro = new(Options.Create(new Opciones { Datos = _carpeta, DesplieguesConservados = 2 }), maximoLog: 1000);
 
     public void Dispose()
     {
@@ -24,7 +25,8 @@ public sealed class RegistroFicherosTests : IDisposable
         var d = new Despliegue(aplicacion, CommitSha.Crear(new('a', 40)), Origen.Manual, _ahora = _ahora.AddSeconds(1));
         _registro.Guardar(d);
         _registro.Anotar(d.Id, "hola");
-        if (!terminado) return d;
+        if (!terminado)
+            return d;
         d.Terminar(Estado.Fallido, "motivo", _ahora);
         _registro.Guardar(d);
         return d;
@@ -52,7 +54,8 @@ public sealed class RegistroFicherosTests : IDisposable
         const string id = "20260101000000000-abcdef";
         File.WriteAllText(
             Path.Combine(_carpeta, "despliegues", id + ".json"),
-            $$"""{"Id":"{{id}}","Aplicacion":"a","Sha":"{{new string('a', 40)}}","Origen":1,"Estado":{{estado}},"Color":{{color}},"Motivo":null,"Creado":"2026-01-01T00:00:00Z","Terminado":{{terminado}}}""");
+            $$"""{"Id":"{{id}}","Aplicacion":"a","Sha":"{{new string('a', 40)}}","Origen":1,"Estado":{{estado}},"Color":{{color}},"Motivo":null,"Creado":"2026-01-01T00:00:00Z","Terminado":{{terminado}}}"""
+        );
         Assert.Equal(esperado, _registro.Obtener(id)!.Estado);
         Assert.Equal(id, Assert.Single(_registro.Listar("a", 50)).Id);
     }
@@ -61,7 +64,8 @@ public sealed class RegistroFicherosTests : IDisposable
     public void Recorta_la_salida_de_los_programas_pero_no_lo_que_anota_el_servicio()
     {
         var id = Guardar("a", terminado: false).Id;
-        for (var i = 0; i < 500; i++) _registro.AnotarSalida(id, "línea de build");
+        for (var i = 0; i < 500; i++)
+            _registro.AnotarSalida(id, "línea de build");
         _registro.AnotarSalida(id, new string('x', 50_000));
         _registro.Anotar(id, "== Fallido");
 

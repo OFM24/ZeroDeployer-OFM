@@ -42,7 +42,8 @@ public static class Endpoints
         var recibido = webhook.Recibir(
             cuerpo.GetBuffer().AsSpan(0, (int)cuerpo.Length),
             peticion.Headers["X-Hub-Signature-256"],
-            peticion.Headers["X-GitHub-Event"]);
+            peticion.Headers["X-GitHub-Event"]
+        );
         // GitHub espera la respuesta como mucho 10 segundos: se contesta ya y se despliega después.
         return recibido.Resultado switch
         {
@@ -50,7 +51,7 @@ public static class Endpoints
             // GitHub crea los webhooks como formulario por defecto: con un error se ve en su panel que no funciona.
             ResultadoWebhook.ContenidoNoValido => Results.Problem(recibido.Mensaje, statusCode: StatusCodes.Status400BadRequest),
             ResultadoWebhook.Encolado => Responder(StatusCodes.Status202Accepted),
-            _ => Responder(StatusCodes.Status200OK)
+            _ => Responder(StatusCodes.Status200OK),
         };
 
         IResult Responder(int estado) =>
@@ -60,7 +61,8 @@ public static class Endpoints
     private static async Task<IEnumerable<RespuestaAplicacion>> ListarAplicacionesAsync(
         ConsultarAplicaciones consultar,
         IOptions<Opciones> opciones,
-        CancellationToken ct)
+        CancellationToken ct
+    )
     {
         var estados = await consultar.EjecutarAsync(ct);
         return estados.Select(e => RespuestaAplicacion.De(e, opciones.Value.Https));

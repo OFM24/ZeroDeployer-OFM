@@ -28,17 +28,22 @@ public static class Composicion
 
         servicios.AddSingleton(s => new ApiGitHub(
             new HttpClient { BaseAddress = new(Ajustes(s).ApiGitHub), Timeout = TimeSpan.FromSeconds(10) },
-            s.GetRequiredService<ILogger<ApiGitHub>>()));
+            s.GetRequiredService<ILogger<ApiGitHub>>()
+        ));
         servicios.AddSingleton<ITests>(s => s.GetRequiredService<ApiGitHub>());
         servicios.AddSingleton<IEstadoCommit>(s => s.GetRequiredService<ApiGitHub>());
 
         servicios.AddSingleton<IVariables>(new AppConfig(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
-        servicios.AddSingleton<ISondaSalud>(new SondaHttp(
-            new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }));
+        servicios.AddSingleton<ISondaSalud>(
+            new SondaHttp(
+                new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }
+            )
+        );
         servicios.AddSingleton<IAvisos>(s => new Avisos(
             new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
             s.GetRequiredService<IOptions<Opciones>>(),
-            s.GetRequiredService<ILogger<Avisos>>()));
+            s.GetRequiredService<ILogger<Avisos>>()
+        ));
     }
 
     private static void AgregarCasosDeUso(this IServiceCollection servicios)

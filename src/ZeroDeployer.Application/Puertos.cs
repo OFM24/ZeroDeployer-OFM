@@ -24,7 +24,7 @@ public enum EstadoTests
     SinEmpezar,
     EnMarcha,
     Superados,
-    Fallidos
+    Fallidos,
 }
 
 /// <param name="Detalle">Cuáles faltan o han fallado.</param>

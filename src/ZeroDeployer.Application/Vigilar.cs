@@ -19,14 +19,20 @@ public class Vigilar(IProxy proxy, ISondaSalud sonda, IAvisos avisos)
         string? fallo;
         try
         {
-            if (await proxy.ActivoAsync(app, ct) is not { } color) return; // Aún no se ha desplegado nunca.
+            if (await proxy.ActivoAsync(app, ct) is not { } color)
+                return; // Aún no se ha desplegado nunca.
             fallo = await sonda.ProbarAsync(app, color, ct);
         }
-        catch (OperacionException ex) { fallo = ex.Message; }
+        catch (OperacionException ex)
+        {
+            fallo = ex.Message;
+        }
 
         var antes = _fallos.GetValueOrDefault(app.Nombre);
         var ahora = _fallos[app.Nombre] = fallo is null ? 0 : Math.Min(antes + 1, FallosParaAvisar);
-        if (antes < FallosParaAvisar && ahora == FallosParaAvisar) await avisos.AvisarSaludAsync(app, fallo);
-        else if (antes == FallosParaAvisar && ahora == 0) await avisos.AvisarSaludAsync(app, null);
+        if (antes < FallosParaAvisar && ahora == FallosParaAvisar)
+            await avisos.AvisarSaludAsync(app, fallo);
+        else if (antes == FallosParaAvisar && ahora == 0)
+            await avisos.AvisarSaludAsync(app, null);
     }
 }

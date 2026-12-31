@@ -58,7 +58,10 @@ public class AplicacionTests
         var app = Leer(Completo)[0];
 
         Assert.Equal("tienda", app.Nombre);
-        Assert.Equal(new OrigenCodigo("ofm/tienda", "https://git.example.com/tienda.git", "token-secreto", "produccion", "docker/Dockerfile"), app.Codigo);
+        Assert.Equal(
+            new OrigenCodigo("ofm/tienda", "https://git.example.com/tienda.git", "token-secreto", "produccion", "docker/Dockerfile"),
+            app.Codigo
+        );
         Assert.Equal(("https://git.example.com/tienda.git", false), (app.Codigo.UrlGit, app.Codigo.EnGitHub));
         Assert.Equal(["tienda.example.com", "www.example.com"], app.Dominios);
         Assert.Equal(new Puertos(3000, 8081, 8082), app.Puertos);
@@ -72,8 +75,14 @@ public class AplicacionTests
         Assert.Equal((true, 11), (app.Migracion.Hay, app.Migracion.TimeoutMinutos));
         Assert.Equal(["red_a", "red_b"], app.Redes);
         Assert.Equal(
-            new Dictionary<string, string> { ["ConnectionStrings__Bd"] = "Password=clave-secreta;x", ["VACIA"] = "", ["Lista__0"] = "a:b" },
-            app.Entorno.Variables);
+            new Dictionary<string, string>
+            {
+                ["ConnectionStrings__Bd"] = "Password=clave-secreta;x",
+                ["VACIA"] = "",
+                ["Lista__0"] = "a:b",
+            },
+            app.Entorno.Variables
+        );
         Assert.Equal(("https://config.example.com", "key-secreta"), (app.Entorno.AppConfigUrl, app.Entorno.AppConfigKey));
     }
 
@@ -103,7 +112,7 @@ public class AplicacionTests
             TokenGit = "secreto",
             AppConfigUrl = "https://config.example.com",
             AppConfigKey = "secreto",
-            Variables = new Dictionary<string, string> { ["CLAVE"] = "secreto" }
+            Variables = new Dictionary<string, string> { ["CLAVE"] = "secreto" },
         };
         var app = opciones.Crear();
         // Cada parte también: se puede escribir por separado.
@@ -118,7 +127,9 @@ public class AplicacionTests
         Assert.Empty(typeof(Aplicacion).GetConstructors());
         // Tampoco cambiando una con "with".
         Assert.All(typeof(Aplicacion).GetProperties(), p => Assert.NotEqual(true, p.SetMethod?.IsPublic));
-        Assert.Throws<DominioException>(() => Ejemplos.Tienda.Crear().ConVariables(new Dictionary<string, string> { ["LD_PRELOAD"] = "x" }));
+        Assert.Throws<DominioException>(() =>
+            Ejemplos.Tienda.Crear().ConVariables(new Dictionary<string, string> { ["LD_PRELOAD"] = "x" })
+        );
     }
 
     [Fact]
@@ -129,10 +140,14 @@ public class AplicacionTests
         Exigir(tienda, otra, otra with { Nombre = "tercera", Dominios = ["x.example.com"] }); // Varias sin puertos no chocan.
 
         Assert.Equal("Dos aplicaciones comparten el nombre 'tienda'.", Error(tienda, otra with { Nombre = "tienda" }));
-        Assert.Equal("Dos aplicaciones comparten el dominio 'tienda.example.com'.", Error(tienda, otra with { Dominios = ["otra.example.com", "Tienda.Example.com"] }));
+        Assert.Equal(
+            "Dos aplicaciones comparten el dominio 'tienda.example.com'.",
+            Error(tienda, otra with { Dominios = ["otra.example.com", "Tienda.Example.com"] })
+        );
         Assert.Equal("Dos aplicaciones comparten el puerto '8082'.", Error(tienda, otra with { PuertoBlue = 8082 }));
 
-        static void Exigir(params OpcionesAplicacion[] opciones) => ConjuntoAplicaciones.ExigirDistintas([.. opciones.Select(o => o.Crear())]);
+        static void Exigir(params OpcionesAplicacion[] opciones) =>
+            ConjuntoAplicaciones.ExigirDistintas([.. opciones.Select(o => o.Crear())]);
         static string Error(params OpcionesAplicacion[] opciones) => Assert.Throws<DominioException>(() => Exigir(opciones)).Message;
     }
 
@@ -141,6 +156,9 @@ public class AplicacionTests
     {
         Assert.Contains("No hay ninguna aplicación", Assert.Throws<DominioException>(() => Leer("{}")).Message);
         const string una = """{ "Nombre": "a", "Repositorio": "ofm/a", "Dominios": [ "a.example.com" ] }""";
-        Assert.Contains("comparten el nombre 'a'", Assert.Throws<DominioException>(() => Leer($$"""{ "Aplicaciones": [ {{una}}, {{una}} ] }""")).Message);
+        Assert.Contains(
+            "comparten el nombre 'a'",
+            Assert.Throws<DominioException>(() => Leer($$"""{ "Aplicaciones": [ {{una}}, {{una}} ] }""")).Message
+        );
     }
 }

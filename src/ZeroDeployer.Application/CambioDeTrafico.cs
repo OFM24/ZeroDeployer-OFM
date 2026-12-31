@@ -10,10 +10,14 @@ internal static class CambioDeTrafico
     /// </summary>
     public static async Task CambiarConfirmandoAsync(this IProxy proxy, Aplicacion app, Color color, CancellationToken ct)
     {
-        try { await proxy.CambiarAsync(app, color, ct); }
+        try
+        {
+            await proxy.CambiarAsync(app, color, ct);
+        }
         catch (OperacionException) when (!ct.IsCancellationRequested)
         {
-            if (await proxy.ActivoAsync(app, ct) != color) throw;
+            if (await proxy.ActivoAsync(app, ct) != color)
+                throw;
         }
     }
 }

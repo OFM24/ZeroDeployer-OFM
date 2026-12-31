@@ -11,11 +11,12 @@ namespace ZeroDeployer.Tests;
 /// </summary>
 public class ArquitecturaTests
 {
-    private const BindingFlags Todo = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+    private const BindingFlags Todo =
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
     private static readonly Dictionary<Type, string> Excepciones = new()
     {
-        [typeof(Composicion)] = "Une cada puerto con su adaptador: es lo único que hace."
+        [typeof(Composicion)] = "Une cada puerto con su adaptador: es lo único que hace.",
     };
 
     private static readonly HashSet<Type> Puertos = typeof(Desplegar).Assembly.GetExportedTypes().Where(t => t.IsInterface).ToHashSet();
@@ -24,7 +25,10 @@ public class ArquitecturaTests
     public void Lo_que_entra_no_usa_los_puertos_de_salida()
     {
         Assert.Contains(typeof(IRegistro), Puertos);
-        var entradas = typeof(Trabajador).Assembly.GetTypes().Where(t => !Implementa(Raiz(t)) && !Excepciones.ContainsKey(Raiz(t))).ToList();
+        var entradas = typeof(Trabajador)
+            .Assembly.GetTypes()
+            .Where(t => !Implementa(Raiz(t)) && !Excepciones.ContainsKey(Raiz(t)))
+            .ToList();
         Assert.Contains(typeof(Endpoints), entradas);
         Assert.Contains(typeof(Trabajador), entradas);
         Assert.Empty(entradas.SelectMany(t => PuertosQueUsa(t).Select(p => $"{t.FullName} usa {p.Name}")));
@@ -36,9 +40,9 @@ public class ArquitecturaTests
 
     [Fact]
     public void El_test_ve_un_puerto_se_pida_como_se_pida() =>
-        Assert.All(
-            typeof(Infractores).GetNestedTypes(BindingFlags.NonPublic),
-            t => Assert.Contains(typeof(IRegistro), Anidados(t).SelectMany(PuertosQueUsa)));
+        Assert.All(typeof(Infractores).GetNestedTypes(BindingFlags.NonPublic), t =>
+            Assert.Contains(typeof(IRegistro), Anidados(t).SelectMany(PuertosQueUsa))
+        );
 
     private static bool Implementa(Type tipo) => tipo.GetInterfaces().Any(Puertos.Contains);
 
@@ -61,7 +65,8 @@ public class ArquitecturaTests
     }
 
     // Pedir el adaptador concreto es lo mismo que pedir su puerto.
-    private static bool EsPuertoOAdaptador(Type tipo) => Puertos.Contains(tipo) || (tipo.Assembly == typeof(Trabajador).Assembly && Implementa(tipo));
+    private static bool EsPuertoOAdaptador(Type tipo) =>
+        Puertos.Contains(tipo) || (tipo.Assembly == typeof(Trabajador).Assembly && Implementa(tipo));
 
     private static IEnumerable<Type> ConSusArgumentos(Type tipo) => tipo.GetGenericArguments().SelectMany(ConSusArgumentos).Append(tipo);
 
@@ -74,7 +79,8 @@ public class ArquitecturaTests
         for (var i = 0; i + 4 < codigo.Length; i++)
         {
             // Sin descodificar cada instrucción: un byte de datos puede parecer una llamada, pero entonces no suele resolver a nada.
-            if (codigo[i] is call or callvirt && Resolver(metodo, BitConverter.ToInt32(codigo, i + 1)) is { } llamado) yield return llamado;
+            if (codigo[i] is call or callvirt && Resolver(metodo, BitConverter.ToInt32(codigo, i + 1)) is { } llamado)
+                yield return llamado;
         }
     }
 
@@ -82,8 +88,14 @@ public class ArquitecturaTests
     {
         var delTipo = desde.DeclaringType!.IsGenericType ? desde.DeclaringType.GetGenericArguments() : null;
         var delMetodo = desde.IsGenericMethod ? desde.GetGenericArguments() : null;
-        try { return desde.Module.ResolveMethod(referencia, delTipo, delMetodo) as MethodInfo; }
-        catch (Exception ex) when (ex is ArgumentException or BadImageFormatException) { return null; }
+        try
+        {
+            return desde.Module.ResolveMethod(referencia, delTipo, delMetodo) as MethodInfo;
+        }
+        catch (Exception ex) when (ex is ArgumentException or BadImageFormatException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Todas las formas de saltarse la regla que el test tiene que ver.</summary>

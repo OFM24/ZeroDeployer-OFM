@@ -25,8 +25,17 @@ public partial class RespuestasTests
     private const string DespliegueJson =
         """{"id":"1","aplicacion":"tienda","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","origen":"Webhook","estado":"Fallido","color":"Green","motivo":"roto","creado":"2026-01-02T03:04:05.678Z","terminado":"2026-01-02T03:04:05.678Z","haTerminado":true}""";
 
-    private static readonly Despliegue Fallido =
-        Despliegue.Restaurar("1", "tienda", Sha, Origen.Webhook, Estado.Fallido, Color.Green, "roto", Ahora, Ahora);
+    private static readonly Despliegue Fallido = Despliegue.Restaurar(
+        "1",
+        "tienda",
+        Sha,
+        Origen.Webhook,
+        Estado.Fallido,
+        Color.Green,
+        "roto",
+        Ahora,
+        Ahora
+    );
 
     [Fact]
     public void El_json_de_un_despliegue()
@@ -35,24 +44,44 @@ public partial class RespuestasTests
         var enCola = JsonSerializer.Serialize(RespuestaDespliegue.De(new("tienda", Sha, Origen.Manual, Ahora)), Opciones);
         Assert.EndsWith(
             ""","origen":"Manual","estado":"EnCola","color":null,"motivo":null,"creado":"2026-01-02T03:04:05.678Z","terminado":null,"haTerminado":false}""",
-            enCola);
+            enCola
+        );
     }
 
     [Fact]
     public void El_json_de_una_aplicacion_no_lleva_secretos()
     {
-        var app = (Ejemplos.Tienda with { TokenGit = "secreto", Variables = new Dictionary<string, string> { ["CLAVE"] = "secreto" }, Cpus = 0.5m }).Crear();
-        var estado = new EstadoAplicacion(app, Color.Green, [new(Color.Blue, null), new(Color.Green, new(Sha, true))], "HTTP 503", null, Fallido);
+        var app = (
+            Ejemplos.Tienda with
+            {
+                TokenGit = "secreto",
+                Variables = new Dictionary<string, string> { ["CLAVE"] = "secreto" },
+                Cpus = 0.5m,
+            }
+        ).Crear();
+        var estado = new EstadoAplicacion(
+            app,
+            Color.Green,
+            [new(Color.Blue, null), new(Color.Green, new(Sha, true))],
+            "HTTP 503",
+            null,
+            Fallido
+        );
 
         const string esperado =
-            """{"nombre":"tienda","repositorio":"ofm/tienda","rama":"main","rutaSalud":"/health","drenajeSegundos":30,"memoriaMb":512,"cpus":0.5,"esperarTests":false,"conMigracion":false,"enGitHub":true,"direcciones":["https://tienda.example.com"],"activo":"Green","colores":[{"color":"Blue","sha":null,"enMarcha":false},{"color":"Green","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","enMarcha":true}],"fallo":"HTTP 503","error":null,"ultimo":""" + DespliegueJson + "}";
+            """{"nombre":"tienda","repositorio":"ofm/tienda","rama":"main","rutaSalud":"/health","drenajeSegundos":30,"memoriaMb":512,"cpus":0.5,"esperarTests":false,"conMigracion":false,"enGitHub":true,"direcciones":["https://tienda.example.com"],"activo":"Green","colores":[{"color":"Blue","sha":null,"enMarcha":false},{"color":"Green","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","enMarcha":true}],"fallo":"HTTP 503","error":null,"ultimo":"""
+            + DespliegueJson
+            + "}";
         Assert.Equal(esperado, JsonSerializer.Serialize(RespuestaAplicacion.De(estado, https: true), Opciones));
         Assert.Equal("http://tienda.example.com", RespuestaAplicacion.De(estado, https: false).Direcciones.Single());
     }
 
     [Fact]
     public void El_json_de_un_push() =>
-        Assert.Equal("""{"mensaje":"Encolado.","despliegues":["1"]}""", JsonSerializer.Serialize(new RespuestaPush("Encolado.", ["1"]), Opciones));
+        Assert.Equal(
+            """{"mensaje":"Encolado.","despliegues":["1"]}""",
+            JsonSerializer.Serialize(new RespuestaPush("Encolado.", ["1"]), Opciones)
+        );
 
     private static readonly Dictionary<Type, string> TiposDelPanel = new()
     {
@@ -61,7 +90,7 @@ public partial class RespuestasTests
         [typeof(RespuestaDespliegue)] = "Despliegue",
         [typeof(Color)] = "Color",
         [typeof(Estado)] = "Estado",
-        [typeof(Origen)] = "Origen"
+        [typeof(Origen)] = "Origen",
     };
 
     [Fact]
@@ -77,21 +106,29 @@ public partial class RespuestasTests
     private static HashSet<string> Miembros(Type respuesta)
     {
         var nulos = new NullabilityInfoContext();
-        return respuesta.GetProperties().Select(p =>
-        {
-            var admiteNulo = nulos.Create(p).ReadState == NullabilityState.Nullable;
-            return $"{JsonNamingPolicy.CamelCase.ConvertName(p.Name)}: {TipoDelPanel(p.PropertyType)}{(admiteNulo ? " | null" : "")}";
-        }).ToHashSet();
+        return respuesta
+            .GetProperties()
+            .Select(p =>
+            {
+                var admiteNulo = nulos.Create(p).ReadState == NullabilityState.Nullable;
+                return $"{JsonNamingPolicy.CamelCase.ConvertName(p.Name)}: {TipoDelPanel(p.PropertyType)}{(admiteNulo ? " | null" : "")}";
+            })
+            .ToHashSet();
     }
 
     private static string TipoDelPanel(Type tipo)
     {
         tipo = Nullable.GetUnderlyingType(tipo) ?? tipo;
-        if (TiposDelPanel.TryGetValue(tipo, out var nombre)) return nombre;
-        if (tipo == typeof(string) || tipo == typeof(DateTime)) return "string";
-        if (tipo == typeof(bool)) return "boolean";
-        if (tipo == typeof(int) || tipo == typeof(decimal)) return "number";
-        if (tipo.IsGenericType && tipo.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)) return TipoDelPanel(tipo.GetGenericArguments()[0]) + "[]";
+        if (TiposDelPanel.TryGetValue(tipo, out var nombre))
+            return nombre;
+        if (tipo == typeof(string) || tipo == typeof(DateTime))
+            return "string";
+        if (tipo == typeof(bool))
+            return "boolean";
+        if (tipo == typeof(int) || tipo == typeof(decimal))
+            return "number";
+        if (tipo.IsGenericType && tipo.GetGenericTypeDefinition() == typeof(IReadOnlyList<>))
+            return TipoDelPanel(tipo.GetGenericArguments()[0]) + "[]";
         throw new NotSupportedException($"No se sabe cómo escribe el panel un {tipo}.");
     }
 

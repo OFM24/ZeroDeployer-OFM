@@ -160,4 +160,4 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 ## Tests
 
-`dotnet test` no necesita Docker, ni `npm test` en `web`, que prueba el panel. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`, `migraciones`). GitHub Actions ejecuta las dos cosas en cada PR.
+`dotnet test` no necesita Docker, ni `npm test` en `web`, que prueba el panel. `node tests/e2e/probar.mjs` sí: levanta todo con nombres, red y puertos propios, despliega con tráfico continuo, provoca fallos y lo borra al terminar. Sus grupos corren a la vez; para lanzar uno solo, añade su nombre (`trafico`, `reinicios`, `reversion`, `github`, `migraciones`). GitHub Actions ejecuta todo en cada PR, y comprueba el formato: antes de subir cambios, `dotnet tool restore` y `dotnet csharpier format src tests`, y en `web`, `npm run formato`.

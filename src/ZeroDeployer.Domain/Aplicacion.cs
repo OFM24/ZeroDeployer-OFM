@@ -9,7 +9,16 @@ namespace ZeroDeployer.Domain;
 public sealed partial record Aplicacion
 {
     // Las que Docker da por defecto y usan las imágenes que arrancan como root. Ninguna sirve para salir del contenedor.
-    private static readonly string[] CapacidadesPermitidas = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"];
+    private static readonly string[] CapacidadesPermitidas =
+    [
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "KILL",
+        "NET_BIND_SERVICE",
+        "SETGID",
+        "SETUID",
+    ];
 
     private Aplicacion() { }
 
@@ -41,7 +50,8 @@ public sealed partial record Aplicacion
         Limites limites,
         Migracion migracion,
         IReadOnlyList<string> redes,
-        Entorno entorno)
+        Entorno entorno
+    )
     {
         var app = new Aplicacion
         {
@@ -55,7 +65,7 @@ public sealed partial record Aplicacion
             Limites = limites,
             Migracion = migracion,
             Redes = redes,
-            Entorno = entorno
+            Entorno = entorno,
         };
         app.Validar();
         return app;
@@ -78,16 +88,26 @@ public sealed partial record Aplicacion
     {
         Exigir(FormatoNombre().IsMatch(Nombre) && Nombre.Length <= 40, "Nombre: usa minúsculas, números y guiones (máximo 40)");
         ValidarCodigo();
-        Exigir(Dominios.Count > 0 && Dominios.All(d => Uri.CheckHostName(d) == UriHostNameType.Dns), "Dominios: falta alguno o no es válido");
+        Exigir(
+            Dominios.Count > 0 && Dominios.All(d => Uri.CheckHostName(d) == UriHostNameType.Dns),
+            "Dominios: falta alguno o no es válido"
+        );
         Exigir(new[] { Puertos.Interno, Puertos.Blue, Puertos.Green }.All(p => p is null or (> 0 and < 65536)), "Puerto fuera de rango");
-        Exigir(Puertos.Blue is null || Puertos.Blue != Puertos.Green, "PuertoBlue y PuertoGreen deben ser distintos: los dos colores conviven");
+        Exigir(
+            Puertos.Blue is null || Puertos.Blue != Puertos.Green,
+            "PuertoBlue y PuertoGreen deben ser distintos: los dos colores conviven"
+        );
         Exigir(Salud.Ruta.StartsWith('/') && !Salud.Ruta.StartsWith("//"), "RutaSalud: debe empezar por /");
         ValidarTiempos();
-        Exigir(!(GitHub.EsperarTests || GitHub.PublicarEstado) || Codigo.Token is { Length: > 0 }, "EsperarTests y PublicarEstado necesitan TokenGit");
+        Exigir(
+            !(GitHub.EsperarTests || GitHub.PublicarEstado) || Codigo.Token is { Length: > 0 },
+            "EsperarTests y PublicarEstado necesitan TokenGit"
+        );
         Exigir(Limites.MemoriaMb >= 16 && Limites.Cpus > 0, "MemoriaMb (mínimo 16) o Cpus no válido");
         Exigir(
             Limites.Capacidades.All(c => CapacidadesPermitidas.Contains(c)),
-            "Capacidades: solo se admiten " + string.Join(", ", CapacidadesPermitidas));
+            "Capacidades: solo se admiten " + string.Join(", ", CapacidadesPermitidas)
+        );
         ValidarEntorno();
     }
 
@@ -107,14 +127,17 @@ public sealed partial record Aplicacion
             Plazos.BuildMinutos,
             Migracion.TimeoutMinutos,
             GitHub.TestsTimeoutMinutos,
-            GitHub.TestsIntervaloSegundos
+            GitHub.TestsIntervaloSegundos,
         ];
         Exigir(positivos.All(t => t > 0) && Plazos.DrenajeSegundos >= 0 && Plazos.ParadaSegundos >= 0, "Tiempo no válido");
     }
 
     private void ValidarEntorno()
     {
-        Exigir(string.IsNullOrEmpty(Entorno.AppConfigUrl) == string.IsNullOrEmpty(Entorno.AppConfigKey), "AppConfigUrl y AppConfigKey van juntas");
+        Exigir(
+            string.IsNullOrEmpty(Entorno.AppConfigUrl) == string.IsNullOrEmpty(Entorno.AppConfigKey),
+            "AppConfigUrl y AppConfigKey van juntas"
+        );
         Exigir(string.IsNullOrEmpty(Entorno.AppConfigUrl) || EsHttp(Entorno.AppConfigUrl), "AppConfigUrl no válida");
         var malas = Entorno.Variables.Keys.Where(v => !EsVariableAdmitida(v)).ToList();
         Exigir(malas.Count == 0, "Variables: nombre no válido: " + string.Join(", ", malas));
@@ -128,7 +151,8 @@ public sealed partial record Aplicacion
 
     private void Exigir(bool condicion, string mensaje)
     {
-        if (!condicion) throw new DominioException($"Aplicación '{Nombre}': {mensaje}.");
+        if (!condicion)
+            throw new DominioException($"Aplicación '{Nombre}': {mensaje}.");
     }
 
     [GeneratedRegex(@"\A[a-z0-9]+(-[a-z0-9]+)*\z")]

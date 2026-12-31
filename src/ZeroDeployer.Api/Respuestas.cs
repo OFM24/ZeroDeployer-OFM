@@ -17,7 +17,8 @@ public sealed record RespuestaDespliegue(
     string? Motivo,
     DateTime Creado,
     DateTime? Terminado,
-    bool HaTerminado)
+    bool HaTerminado
+)
 {
     public static RespuestaDespliegue De(Despliegue d) =>
         new(d.Id, d.Aplicacion, d.Sha.Valor, d.Origen, d.Estado, d.Color, d.Motivo, d.Creado, d.Terminado, d.HaTerminado);
@@ -46,7 +47,8 @@ public sealed record RespuestaAplicacion(
     IReadOnlyList<RespuestaColor> Colores,
     string? Fallo,
     string? Error,
-    RespuestaDespliegue? Ultimo)
+    RespuestaDespliegue? Ultimo
+)
 {
     /// <param name="https">El proxy atiende con https.</param>
     public static RespuestaAplicacion De(EstadoAplicacion estado, bool https)
@@ -68,7 +70,8 @@ public sealed record RespuestaAplicacion(
             estado.Colores.Select(RespuestaColor.De).ToList(),
             estado.Fallo,
             estado.Error,
-            estado.Ultimo is { } ultimo ? RespuestaDespliegue.De(ultimo) : null);
+            estado.Ultimo is { } ultimo ? RespuestaDespliegue.De(ultimo) : null
+        );
     }
 }
 

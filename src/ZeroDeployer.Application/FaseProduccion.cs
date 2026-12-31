@@ -33,7 +33,8 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
         curso.Avanzar(Estado.Drenando);
         try
         {
-            if (anterior is { } antiguo && await DrenarAsync(curso, nuevo, antiguo, ct)) return;
+            if (anterior is { } antiguo && await DrenarAsync(curso, nuevo, antiguo, ct))
+                return;
             await contenedores.LimpiarImagenesAsync(curso.App, curso.Sha, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -71,7 +72,8 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
     {
         curso.Anotar($"Esperando {curso.App.Plazos.DrenajeSegundos} s a que {antiguo} termine sus peticiones.");
         // Con la nueva enferma, la anterior se conserva: puede hacer falta para arreglarlo a mano.
-        if (await ObservarAsync(curso, nuevo, ct) is { } fallo) return await RevertirAsync(curso, nuevo, antiguo, fallo, ct);
+        if (await ObservarAsync(curso, nuevo, ct) is { } fallo)
+            return await RevertirAsync(curso, nuevo, antiguo, fallo, ct);
         await contenedores.RetirarAsync(curso.App, antiguo, ct);
         return false;
     }
@@ -87,9 +89,16 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
             return false;
         }
         curso.Avanzar(Estado.Revirtiendo);
-        try { await proxy.CambiarConfirmandoAsync(app, antiguo, ct); }
-        catch (OperacionException ex) when (!ct.IsCancellationRequested) { curso.Pega += " No se ha podido volver atrás: " + ex.Message; }
-        if (await proxy.ActivoAsync(app, ct) != antiguo) return false;
+        try
+        {
+            await proxy.CambiarConfirmandoAsync(app, antiguo, ct);
+        }
+        catch (OperacionException ex) when (!ct.IsCancellationRequested)
+        {
+            curso.Pega += " No se ha podido volver atrás: " + ex.Message;
+        }
+        if (await proxy.ActivoAsync(app, ct) != antiguo)
+            return false;
         await DescartarAsync(curso, nuevo, ct);
         await curso.TerminarYComunicarAsync(Estado.Revertido, curso.Pega, ct);
         return true;
@@ -107,8 +116,10 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
             await Task.Delay(TimeSpan.FromSeconds(app.Salud.IntervaloSegundos), reloj, ct);
             var fallo = await sonda.ProbarAsync(app, color, ct);
             fallos = fallo is null ? 0 : fallos + 1;
-            if (fallo is not null) curso.Anotar($"{app.Salud.Ruta}: {fallo} ({fallos} de {FallosParaRevertir})");
-            if (fallos == FallosParaRevertir) return fallo;
+            if (fallo is not null)
+                curso.Anotar($"{app.Salud.Ruta}: {fallo} ({fallos} de {FallosParaRevertir})");
+            if (fallos == FallosParaRevertir)
+                return fallo;
         }
         return null;
     }
@@ -121,11 +132,14 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
         {
             var fallo = await sonda.ProbarAsync(app, color, ct);
             curso.Anotar($"{app.Salud.Ruta}: {fallo ?? "200 OK"}");
-            if (fallo is null) return;
+            if (fallo is null)
+                return;
             if (await contenedores.BuscarAsync(app, color, ct) is not { EnMarcha: true })
                 throw new OperacionException("El contenedor nuevo se ha parado al arrancar.");
             if (reloj.GetElapsedTime(inicio).TotalSeconds + app.Salud.IntervaloSegundos > app.Salud.TimeoutSegundos)
-                throw new OperacionException($"{app.Salud.Ruta} no ha respondido 200 en {app.Salud.TimeoutSegundos} s. Último intento: {fallo}");
+                throw new OperacionException(
+                    $"{app.Salud.Ruta} no ha respondido 200 en {app.Salud.TimeoutSegundos} s. Último intento: {fallo}"
+                );
             await Task.Delay(TimeSpan.FromSeconds(app.Salud.IntervaloSegundos), reloj, ct);
         }
     }

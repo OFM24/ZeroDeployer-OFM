@@ -9,7 +9,8 @@ public class Seguimiento(IRegistro registro, IAvisos avisos, IEstadoCommit estad
     public DespliegueEnCurso Empezar(Aplicacion app, Despliegue despliegue) => new(app, despliegue, this, registro, reloj, log);
 
     /// <summary>Muestra en el commit cómo va.</summary>
-    public Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct) => estadoCommit.PublicarAsync(app, despliegue, ct);
+    public Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct) =>
+        estadoCommit.PublicarAsync(app, despliegue, ct);
 
     /// <summary>Cuenta cómo ha terminado.</summary>
     public async Task ComunicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct)
@@ -20,7 +21,14 @@ public class Seguimiento(IRegistro registro, IAvisos avisos, IEstadoCommit estad
 }
 
 /// <summary>Un despliegue mientras se ejecuta. Cada paso queda guardado antes de darlo, para poder retomarlo tras una caída.</summary>
-public sealed class DespliegueEnCurso(Aplicacion app, Despliegue despliegue, Seguimiento seguimiento, IRegistro registro, TimeProvider reloj, ILogger log)
+public sealed class DespliegueEnCurso(
+    Aplicacion app,
+    Despliegue despliegue,
+    Seguimiento seguimiento,
+    IRegistro registro,
+    TimeProvider reloj,
+    ILogger log
+)
 {
     public Aplicacion App => app;
     public CommitSha Sha => despliegue.Sha;

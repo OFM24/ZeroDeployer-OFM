@@ -8,7 +8,10 @@ public static class ConjuntoAplicaciones
     {
         ExigirSinRepetir("el nombre", aplicaciones.Select(a => a.Nombre));
         ExigirSinRepetir("el dominio", aplicaciones.SelectMany(a => a.Dominios).Select(d => d.ToLowerInvariant()));
-        ExigirSinRepetir("el puerto", aplicaciones.SelectMany(a => new[] { a.Puertos.Blue, a.Puertos.Green }).OfType<int>().Select(p => p.ToString()));
+        ExigirSinRepetir(
+            "el puerto",
+            aplicaciones.SelectMany(a => new[] { a.Puertos.Blue, a.Puertos.Green }).OfType<int>().Select(p => p.ToString())
+        );
     }
 
     private static void ExigirSinRepetir(string que, IEnumerable<string> valores)

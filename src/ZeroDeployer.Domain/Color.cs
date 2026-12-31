@@ -3,7 +3,7 @@ namespace ZeroDeployer.Domain;
 public enum Color
 {
     Blue = 1,
-    Green = 2
+    Green = 2,
 }
 
 public static class Colores

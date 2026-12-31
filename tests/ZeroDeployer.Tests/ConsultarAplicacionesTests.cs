@@ -9,7 +9,11 @@ public class ConsultarAplicacionesTests
     private readonly ServidorFalso _servidor = new();
 
     private async Task<EstadoAplicacion> ConsultarAsync(IProxy? proxy = null) =>
-        Assert.Single(await new ConsultarAplicaciones([Ejemplos.Tienda.Crear()], proxy ?? _servidor, _servidor, _servidor, _servidor).EjecutarAsync(default));
+        Assert.Single(
+            await new ConsultarAplicaciones([Ejemplos.Tienda.Crear()], proxy ?? _servidor, _servidor, _servidor, _servidor).EjecutarAsync(
+                default
+            )
+        );
 
     [Fact]
     public async Task Dice_que_color_recibe_el_trafico_y_que_version_tiene()
@@ -37,7 +41,9 @@ public class ConsultarAplicacionesTests
     private sealed class ProxyCaido : IProxy
     {
         public Task PrepararAsync(CancellationToken ct) => throw new NotSupportedException();
+
         public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct) => throw new OperacionException("El proxy no responde.");
+
         public Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct) => throw new NotSupportedException();
     }
 }

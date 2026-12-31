@@ -11,9 +11,22 @@ public class Git : IGit
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limite.CancelAfter(TimeSpan.FromSeconds(60));
         string texto;
-        try { texto = await GitAsync("No se puede consultar el repositorio", app, ["ls-remote", "--", app.Codigo.UrlGit, "refs/heads/" + app.Codigo.Rama], limite.Token); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new OperacionException("El repositorio no responde."); }
-        return texto.Length > 0 ? CommitSha.Crear(texto.Split('\t')[0]) : throw new OperacionException($"La rama '{app.Codigo.Rama}' no existe.");
+        try
+        {
+            texto = await GitAsync(
+                "No se puede consultar el repositorio",
+                app,
+                ["ls-remote", "--", app.Codigo.UrlGit, "refs/heads/" + app.Codigo.Rama],
+                limite.Token
+            );
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new OperacionException("El repositorio no responde.");
+        }
+        return texto.Length > 0
+            ? CommitSha.Crear(texto.Split('\t')[0])
+            : throw new OperacionException($"La rama '{app.Codigo.Rama}' no existe.");
     }
 
     public async Task<ICodigo> DescargarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct)
@@ -34,16 +47,29 @@ public class Git : IGit
             throw;
         }
 
-        Task EnCodigoAsync(params string[] argumentos) => GitAsync("No se puede descargar el código", app, ["-C", codigo.Directorio, .. argumentos], ct, log);
+        Task EnCodigoAsync(params string[] argumentos) =>
+            GitAsync("No se puede descargar el código", app, ["-C", codigo.Directorio, .. argumentos], ct, log);
     }
 
-    private static async Task<string> GitAsync(string que, Aplicacion app, string[] argumentos, CancellationToken ct, Action<string>? log = null)
+    private static async Task<string> GitAsync(
+        string que,
+        Aplicacion app,
+        string[] argumentos,
+        CancellationToken ct,
+        Action<string>? log = null
+    )
     {
-        try { return await Proceso.ExigirAsync(que, "git", argumentos, ct, Entorno(app), log); }
+        try
+        {
+            return await Proceso.ExigirAsync(que, "git", argumentos, ct, Entorno(app), log);
+        }
         // Es lo que dice git tanto si el token no vale como si el repositorio no existe o es privado.
         catch (OperacionException ex) when (ex.Message.Contains("could not read Username"))
         {
-            throw new OperacionException($"{que}: GitHub ha denegado el acceso a {app.Codigo.Repositorio}. Revisa el nombre y TokenGit.", ex);
+            throw new OperacionException(
+                $"{que}: GitHub ha denegado el acceso a {app.Codigo.Repositorio}. Revisa el nombre y TokenGit.",
+                ex
+            );
         }
     }
 
@@ -55,7 +81,8 @@ public class Git : IGit
             // Por el entorno: así no aparece en los argumentos, ni en la URL, ni en los errores de git.
             entorno["GIT_CONFIG_COUNT"] = "1";
             entorno["GIT_CONFIG_KEY_0"] = $"http.{new Uri(app.Codigo.UrlGit).GetLeftPart(UriPartial.Authority)}/.extraHeader";
-            entorno["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + token));
+            entorno["GIT_CONFIG_VALUE_0"] =
+                "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + token));
         }
         return entorno;
     }
@@ -66,7 +93,10 @@ public class Git : IGit
 
         public void Dispose()
         {
-            try { Directory.Delete(directorio, recursive: true); }
+            try
+            {
+                Directory.Delete(directorio, recursive: true);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Es un directorio temporal: no merece hacer fallar el despliegue.

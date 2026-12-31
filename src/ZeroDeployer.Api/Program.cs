@@ -1,7 +1,10 @@
 using ZeroDeployer.Api;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Configuration.AddJsonFile(builder.Configuration["ZeroDeployer:FicheroAplicaciones"] ?? "/config/aplicaciones.json", optional: false);
+builder.Configuration.AddJsonFile(
+    builder.Configuration["ZeroDeployer:FicheroAplicaciones"] ?? "/config/aplicaciones.json",
+    optional: false
+);
 Secretos.Resolver(builder.Configuration, "Aplicaciones", Environment.GetEnvironmentVariable);
 var aplicaciones = OpcionesAplicacion.Leer(builder.Configuration);
 

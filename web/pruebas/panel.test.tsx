@@ -14,16 +14,54 @@ import { duracion, enCurso, leerSha, resumen } from '../src/textos';
 import type { Aplicacion, Despliegue } from '../src/tipos';
 
 const SHA = 'a'.repeat(40);
-const despliegue = (cambios: Partial<Despliegue> = {}): Despliegue => ({ id: '1', aplicacion: 'demo', sha: SHA, origen: 'Webhook', estado: 'Completado', color: 'Blue', motivo: null, creado: '2026-01-01T10:00:00Z', terminado: '2026-01-01T10:01:05Z', haTerminado: cambios.terminado !== null, ...cambios });
-const app: Aplicacion = { nombre: 'demo', repositorio: 'ofm/demo', rama: 'main', rutaSalud: '/health', drenajeSegundos: 5, memoriaMb: 200, cpus: 1, esperarTests: false, conMigracion: false, enGitHub: true, direcciones: ['http://demo.localhost'],
-  activo: 'Blue', colores: [{ color: 'Blue', sha: SHA, enMarcha: true }, { color: 'Green', sha: null, enMarcha: false }], fallo: null, error: null, ultimo: null };
+const despliegue = (cambios: Partial<Despliegue> = {}): Despliegue => ({
+  id: '1',
+  aplicacion: 'demo',
+  sha: SHA,
+  origen: 'Webhook',
+  estado: 'Completado',
+  color: 'Blue',
+  motivo: null,
+  creado: '2026-01-01T10:00:00Z',
+  terminado: '2026-01-01T10:01:05Z',
+  haTerminado: cambios.terminado !== null,
+  ...cambios
+});
+const app: Aplicacion = {
+  nombre: 'demo',
+  repositorio: 'ofm/demo',
+  rama: 'main',
+  rutaSalud: '/health',
+  drenajeSegundos: 5,
+  memoriaMb: 200,
+  cpus: 1,
+  esperarTests: false,
+  conMigracion: false,
+  enGitHub: true,
+  direcciones: ['http://demo.localhost'],
+  activo: 'Blue',
+  colores: [
+    { color: 'Blue', sha: SHA, enMarcha: true },
+    { color: 'Green', sha: null, enMarcha: false }
+  ],
+  fallo: null,
+  error: null,
+  ultimo: null
+};
 
 test('el log se añade sin tocar lo anterior y da las fases', () => {
   const uno = anadir(VACIO, '10:00:00 == EnCola\n10:00:02 == Construyendo\nPaso 1\n');
   const dos = anadir(uno, 'Paso 2\n10:00:30 == Fallido: roto\n12:00:00 == Otra cosa\n');
-  expect(uno.fases).toEqual([{ estado: 'EnCola', segundo: 36000 }, { estado: 'Construyendo', segundo: 36002 }]);
+  expect(uno.fases).toEqual([
+    { estado: 'EnCola', segundo: 36000 },
+    { estado: 'Construyendo', segundo: 36002 }
+  ]);
   expect(dos.trozos.slice(0, 3)).toEqual(uno.trozos);
-  expect(dos.trozos.slice(3)).toEqual([{ texto: 'Paso 2\n' }, { texto: '10:00:30 == Fallido: roto\n', fase: 'Fallido' }, { texto: '12:00:00 == Otra cosa\n' }]);
+  expect(dos.trozos.slice(3)).toEqual([
+    { texto: 'Paso 2\n' },
+    { texto: '10:00:30 == Fallido: roto\n', fase: 'Fallido' },
+    { texto: '12:00:00 == Otra cosa\n' }
+  ]);
   expect(dos.leido).toBe(dos.trozos.map(t => t.texto).join('').length);
   expect(anadir(dos, '')).toBe(dos);
 });
@@ -31,8 +69,16 @@ test('el log se añade sin tocar lo anterior y da las fases', () => {
 test('los pasos: los que no usa no salen, y duran lo que dice el log aunque pase la medianoche', () => {
   const ver = (d: Despliegue, a = app, log = '') => pasosDe(d, a, anadir(VACIO, log).fases).map(p => [p.texto, p.situacion, p.segundos]);
   expect(ver(despliegue()).map(p => p[0])).toEqual(['En cola', 'Construir', 'Arrancar', 'Verificar', 'Cambiar tráfico', 'Drenar']);
-  expect(ver(despliegue({ estado: 'EnCola', terminado: null }), { ...app, esperarTests: true, conMigracion: true }).map(p => p[0])).toEqual(['En cola', 'Tests', 'Construir', 'Migrar', 'Arrancar', 'Verificar', 'Cambiar tráfico', 'Drenar']);
-  expect(ver(despliegue({ estado: 'Fallido' }), app, '23:59:58 == EnCola\n23:59:59 == Construyendo\n00:00:09 == Fallido\n').slice(0, 3)).toEqual([['En cola', 'hecho', 1], ['Construir', 'mal', 10], ['Arrancar', 'pendiente', null]]);
+  expect(ver(despliegue({ estado: 'EnCola', terminado: null }), { ...app, esperarTests: true, conMigracion: true }).map(p => p[0])).toEqual(
+    ['En cola', 'Tests', 'Construir', 'Migrar', 'Arrancar', 'Verificar', 'Cambiar tráfico', 'Drenar']
+  );
+  expect(
+    ver(despliegue({ estado: 'Fallido' }), app, '23:59:58 == EnCola\n23:59:59 == Construyendo\n00:00:09 == Fallido\n').slice(0, 3)
+  ).toEqual([
+    ['En cola', 'hecho', 1],
+    ['Construir', 'mal', 10],
+    ['Arrancar', 'pendiente', null]
+  ]);
   expect(ver(despliegue({ estado: 'Cancelado' }))[0]).toEqual(['En cola', 'pendiente', null]);
   expect(ver(despliegue({ estado: 'Revirtiendo', terminado: null })).at(-1)).toEqual(['Drenar', 'ahora', null]);
   expect([5, 65, 3700].map(duracion)).toEqual(['5 s', '1 min 5 s', '1 h 2 min']);
@@ -45,7 +91,15 @@ test('el resumen, lo que está en curso y el SHA', () => {
   expect(enCurso([cola], 'demo')).toBe(cola);
   expect(resumen([app], [])).toBe('Todo responde');
   expect(resumen([app], [marcha])).toBe('1 aplicación desplegándose');
-  expect(resumen([{ ...app, fallo: '503' }, { ...app, fallo: '503' }], [marcha])).toBe('2 aplicaciones no responden');
+  expect(
+    resumen(
+      [
+        { ...app, fallo: '503' },
+        { ...app, fallo: '503' }
+      ],
+      [marcha]
+    )
+  ).toBe('2 aplicaciones no responden');
   expect(leerSha(` ${'A'.repeat(40)} `)).toBe(SHA);
   expect(() => leerSha('abc123')).toThrow('Escribe el SHA completo');
 });
@@ -68,7 +122,8 @@ test('el log sigue el final salvo que hayas subido a leer', () => {
 // ---------- El panel entero, con un servidor de mentira ----------
 
 let respuestas: Record<string, (ruta: URL) => Response>;
-const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json' } });
+const json = (cuerpo: unknown, estado = 200) =>
+  new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json' } });
 const servidor = vi.fn(async (ruta: string, opciones: RequestInit) => {
   const url = new URL(ruta, 'http://x');
   if (new Headers(opciones.headers).get('Authorization') !== 'Bearer bueno') return json({ detail: 'Falta el token o no es válido.' }, 401);
@@ -81,8 +136,20 @@ beforeEach(() => {
   salir();
   respuestas = { 'GET /api/despliegues': () => json([despliegue()]), 'GET /api/aplicaciones': () => json([app]) };
 });
-const abrir = (ruta = '/') => render(<QueryClientProvider client={cliente}><MemoryRouter initialEntries={[ruta]}><Routes><Route element={<Marco />}>
-  <Route path="/app/:nombre" element={<PaginaApp />} /><Route path="/despliegue/:id" element={<PaginaDespliegue />} /><Route path="*" element={<Inicio />} /></Route></Routes></MemoryRouter></QueryClientProvider>);
+const abrir = (ruta = '/') =>
+  render(
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter initialEntries={[ruta]}>
+        <Routes>
+          <Route element={<Marco />}>
+            <Route path="/app/:nombre" element={<PaginaApp />} />
+            <Route path="/despliegue/:id" element={<PaginaDespliegue />} />
+            <Route path="*" element={<Inicio />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
 
 test('entra con el token, y si caduca vuelve a pedirlo', async () => {
   abrir();
@@ -103,7 +170,8 @@ test('pide solo lo nuevo del log, y avisa si se corta sin perder lo leído', asy
   let log = '10:00:00 == Construyendo\nñ\n';
   let d = despliegue({ estado: 'Construyendo', terminado: null });
   respuestas['GET /api/despliegues/1'] = () => json(d);
-  respuestas['GET /api/despliegues/1/log'] = url => new Response(log.slice(Number(url.searchParams.get('desde'))), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  respuestas['GET /api/despliegues/1/log'] = url =>
+    new Response(log.slice(Number(url.searchParams.get('desde'))), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   await entrar('bueno');
   abrir('/despliegue/1');
   const caja = await screen.findByLabelText('Log del despliegue');
@@ -112,7 +180,12 @@ test('pide solo lo nuevo del log, y avisa si se corta sin perder lo leído', asy
   d = despliegue();
   await act(() => cliente.refetchQueries({ queryKey: ['despliegue'] }));
   await waitFor(() => expect(caja.textContent).toBe(log));
-  expect(servidor.mock.calls.map(c => c[0]).filter(r => r.includes('/log')).slice(0, 2)).toEqual(['/api/despliegues/1/log?desde=0', `/api/despliegues/1/log?desde=${leido}`]);
+  expect(
+    servidor.mock.calls
+      .map(c => c[0])
+      .filter(r => r.includes('/log'))
+      .slice(0, 2)
+  ).toEqual(['/api/despliegues/1/log?desde=0', `/api/despliegues/1/log?desde=${leido}`]);
   expect(screen.getByText('7 s')).toBeTruthy();
   servidor.mockRejectedValue(new TypeError());
   await act(() => cliente.refetchQueries({ queryKey: ['despliegue'] }));

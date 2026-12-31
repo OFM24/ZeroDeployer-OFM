@@ -31,13 +31,15 @@ public class FaseImagen(IGit git, IContenedores contenedores, IVariables variabl
     public async Task<Aplicacion> CompletarVariablesAsync(DespliegueEnCurso curso, CancellationToken ct)
     {
         var externas = await variables.ObtenerAsync(curso.App, ct);
-        if (externas.Count > 0) curso.Anotar($"{externas.Count} variables leídas de AppConfig.");
+        if (externas.Count > 0)
+            curso.Anotar($"{externas.Count} variables leídas de AppConfig.");
         return curso.App.ConVariables(externas);
     }
 
     public async Task MigrarAsync(DespliegueEnCurso curso, Aplicacion completa, CancellationToken ct)
     {
-        if (!completa.Migracion.Hay) return;
+        if (!completa.Migracion.Hay)
+            return;
         if (!curso.PorPush && !await EsLaPuntaAsync(curso, ct))
         {
             curso.Anotar("Es un commit anterior: no se ejecuta la migración.");
@@ -49,7 +51,13 @@ public class FaseImagen(IGit git, IContenedores contenedores, IVariables variabl
 
     private async Task<bool> EsLaPuntaAsync(DespliegueEnCurso curso, CancellationToken ct)
     {
-        try { return await git.PuntaAsync(curso.App, ct) == curso.Sha; }
-        catch (OperacionException) when (!ct.IsCancellationRequested) { return false; } // Que GitHub no responda no debe impedir volver atrás.
+        try
+        {
+            return await git.PuntaAsync(curso.App, ct) == curso.Sha;
+        }
+        catch (OperacionException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        } // Que GitHub no responda no debe impedir volver atrás.
     }
 }
