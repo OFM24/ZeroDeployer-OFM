@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run tipos
       - run: npm run lint
+      - run: npm run formato:comprobar
       - run: npm test
       - run: npm run build
   unitarios:
@@ -35,6 +36,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      - run: dotnet tool restore
+      - run: dotnet csharpier check src tests
       - run: dotnet test -c Release
   e2e:
     runs-on: ubuntu-latest

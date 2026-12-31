@@ -24,7 +24,7 @@ public enum EstadoTests
     SinEmpezar,
     EnMarcha,
     Superados,
-    Fallidos
+    Fallidos,
 }
 
 /// <param name="Detalle">Cuáles faltan o han fallado.</param>
@@ -32,7 +32,8 @@ public sealed record ResultadoTests(EstadoTests Estado, string Detalle = "");
 
 public interface ITests
 {
-    /// <exception cref="OperacionException">No hay permiso o el repositorio no existe. Un fallo pasajero no la lanza: cuenta como en marcha.</exception>
+    /// <exception cref="OperacionException">No hay permiso o el repositorio no existe. Un fallo pasajero no la lanza: cuenta
+    /// como en marcha.</exception>
     Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct);
 }
 
@@ -81,6 +82,9 @@ public interface IContenedores
 
 public interface IProxy
 {
+    /// <summary>Lo deja listo para recibir rutas. Se puede repetir.</summary>
+    Task PrepararAsync(CancellationToken ct);
+
     /// <summary>Color que recibe el tráfico, o null si la aplicación aún no tiene ruta. Es la única fuente de verdad.</summary>
     Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct);
     Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct);

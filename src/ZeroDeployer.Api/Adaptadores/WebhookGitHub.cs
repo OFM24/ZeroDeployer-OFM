@@ -11,7 +11,7 @@ public enum ResultadoWebhook
     FirmaNoValida,
     ContenidoNoValido,
     Ignorado,
-    Encolado
+    Encolado,
 }
 
 public sealed record RespuestaWebhook(ResultadoWebhook Resultado, string Mensaje, IReadOnlyList<Despliegue> Despliegues);
@@ -28,9 +28,12 @@ public class WebhookGitHub(SolicitarDespliegue solicitar, string secreto)
 
     public RespuestaWebhook Recibir(ReadOnlySpan<byte> cuerpo, string? firma, string? evento)
     {
-        if (!FirmaValida(cuerpo, firma)) return new(ResultadoWebhook.FirmaNoValida, "Firma no válida.", []);
-        if (evento != "push") return new(ResultadoWebhook.Ignorado, $"Evento '{evento}' ignorado.", []);
-        string repositorio, referencia;
+        if (!FirmaValida(cuerpo, firma))
+            return new(ResultadoWebhook.FirmaNoValida, "Firma no válida.", []);
+        if (evento != "push")
+            return new(ResultadoWebhook.Ignorado, $"Evento '{evento}' ignorado.", []);
+        string repositorio,
+            referencia;
         CommitSha sha;
         try
         {
@@ -42,20 +45,36 @@ public class WebhookGitHub(SolicitarDespliegue solicitar, string secreto)
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or DominioException)
         {
-            return new(ResultadoWebhook.ContenidoNoValido, "El contenido no es un push de GitHub. Configura el webhook con el tipo application/json.", []);
+            return new(
+                ResultadoWebhook.ContenidoNoValido,
+                "El contenido no es un push de GitHub. Configura el webhook con el tipo application/json.",
+                []
+            );
         }
         // Al borrar una rama, GitHub envía un commit todo a ceros.
-        if (sha.Valor.All(c => c == '0')) return new(ResultadoWebhook.Ignorado, "Rama borrada: nada que desplegar.", []);
-        var despliegues = referencia.StartsWith(PrefijoRama, StringComparison.Ordinal) ? solicitar.PorPush(repositorio, referencia[PrefijoRama.Length..], sha) : [];
-        return despliegues.Count > 0 ? new(ResultadoWebhook.Encolado, "Encolado.", despliegues) : new(ResultadoWebhook.Ignorado, "Ninguna aplicación usa esa rama.", []);
+        if (sha.Valor.All(c => c == '0'))
+            return new(ResultadoWebhook.Ignorado, "Rama borrada: nada que desplegar.", []);
+        var despliegues = referencia.StartsWith(PrefijoRama, StringComparison.Ordinal)
+            ? solicitar.PorPush(repositorio, referencia[PrefijoRama.Length..], sha)
+            : [];
+        return despliegues.Count > 0
+            ? new(ResultadoWebhook.Encolado, "Encolado.", despliegues)
+            : new(ResultadoWebhook.Ignorado, "Ninguna aplicación usa esa rama.", []);
     }
 
     private bool FirmaValida(ReadOnlySpan<byte> cuerpo, string? firma)
     {
-        if (firma?.StartsWith(PrefijoFirma, StringComparison.Ordinal) != true || firma.Length != PrefijoFirma.Length + 64) return false;
+        if (firma?.StartsWith(PrefijoFirma, StringComparison.Ordinal) != true || firma.Length != PrefijoFirma.Length + 64)
+            return false;
         byte[] recibida;
-        try { recibida = Convert.FromHexString(firma[PrefijoFirma.Length..]); }
-        catch (FormatException) { return false; }
+        try
+        {
+            recibida = Convert.FromHexString(firma[PrefijoFirma.Length..]);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
         // Tiempo constante: comparar normal permitiría adivinar la firma byte a byte.
         return CryptographicOperations.FixedTimeEquals(recibida, HMACSHA256.HashData(_secreto, cuerpo));
     }

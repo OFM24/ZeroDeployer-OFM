@@ -10,8 +10,21 @@ import { PaginaDespliegue } from './PaginaDespliegue';
 import { cliente } from './consultas';
 import './estilos.css';
 
-const rutas = createHashRouter([{ element: <Marco />, children: [
-  { path: '/app/:nombre', element: <PaginaApp /> }, { path: '/despliegue/:id', element: <PaginaDespliegue /> }, { path: '*', element: <Inicio /> }
-] }]);
+const rutas = createHashRouter([
+  {
+    element: <Marco />,
+    children: [
+      { path: '/app/:nombre', element: <PaginaApp /> },
+      { path: '/despliegue/:id', element: <PaginaDespliegue /> },
+      { path: '*', element: <Inicio /> }
+    ]
+  }
+]);
 
-createRoot(document.getElementById('app')!).render(<StrictMode><QueryClientProvider client={cliente}><RouterProvider router={rutas} /></QueryClientProvider></StrictMode>);
+createRoot(document.getElementById('app')!).render(
+  <StrictMode>
+    <QueryClientProvider client={cliente}>
+      <RouterProvider router={rutas} />
+    </QueryClientProvider>
+  </StrictMode>
+);

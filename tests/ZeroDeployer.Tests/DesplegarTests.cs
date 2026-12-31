@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging.Abstractions;
+using ZeroDeployer.Api;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -6,10 +6,19 @@ namespace ZeroDeployer.Tests;
 
 public class DesplegarTests
 {
-    private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
-    private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
+    private static readonly CommitSha A = CommitSha.Crear(new('a', 40)),
+        B = CommitSha.Crear(new('b', 40)),
+        C = CommitSha.Crear(new('c', 40));
+    private static readonly OpcionesAplicacion Opciones = Ejemplos.Tienda with
+    {
+        DrenajeSegundos = 0,
+        SaludIntervaloSegundos = 1,
+        SaludTimeoutSegundos = 1,
+    };
+    private static readonly Aplicacion App = Opciones.Crear();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => _servidor.CrearDesplegar();
+    private Recuperar Recuperar => _servidor.CrearRecuperar(App);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -31,11 +40,14 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         var respuestas = new Queue<string?>(["no acepta conexiones", null]);
         _servidor.Salud = _ => respuestas.Dequeue();
-        var app = App with { SaludTimeoutSegundos = 5 };
+        var app = (Opciones with { SaludTimeoutSegundos = 5 }).Crear();
         var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
         await Caso.EjecutarAsync(app, d, default);
 
-        Assert.Equal(["construir", "arrancar Green", "salud", "salud", "tráfico a Green", "retirar Blue", "aviso Completado"], _servidor.Pasos);
+        Assert.Equal(
+            ["construir", "arrancar Green", "salud", "salud", "tráfico a Green", "retirar Blue", "aviso Completado"],
+            _servidor.Pasos
+        );
         Assert.Equal((Estado.Completado, (string?)null), (d.Estado, d.Motivo));
         Assert.Equal(Color.Blue, (await DesplegarAsync(C)).Color); // Y vuelta: los colores se alternan.
     }
@@ -48,10 +60,14 @@ public class DesplegarTests
     public async Task Si_algo_falla_antes_del_cambio_la_actual_no_se_toca(string fallo)
     {
         await ConBlueEnProduccionAsync();
-        if (fallo == "build") _servidor.AlConstruir = () => throw new OperacionException("roto");
-        if (fallo is "salud" or "parado") _servidor.Salud = _ => "HTTP 500";
-        if (fallo == "parado") _servidor.AlArrancar = () => _servidor.Contenedores[Color.Green] = new(B, false);
-        if (fallo == "proxy") _servidor.AntesDeCambiar = () => throw new OperacionException("caído");
+        if (fallo == "build")
+            _servidor.AlConstruir = () => throw new OperacionException("roto");
+        if (fallo is "salud" or "parado")
+            _servidor.Salud = _ => "HTTP 500";
+        if (fallo == "parado")
+            _servidor.AlArrancar = () => _servidor.Contenedores[Color.Green] = new(B, false);
+        if (fallo == "proxy")
+            _servidor.AntesDeCambiar = () => throw new OperacionException("caído");
 
         var d = await DesplegarAsync(B);
 
@@ -60,7 +76,8 @@ public class DesplegarTests
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
         Assert.Equal("aviso Fallido", _servidor.Pasos[^1]);
         Assert.Equal(2, _servidor.CachesLimpiadas); // Los builds de los fallidos también ocupan.
-        if (fallo != "build") Assert.Contains("excepción al conectar", _servidor.Log);
+        if (fallo != "build")
+            Assert.Contains("excepción al conectar", _servidor.Log);
     }
 
     [Fact]
@@ -110,7 +127,7 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         _servidor.Salud = salud ?? (c => c == Color.Green && _servidor.Activo == Color.Green ? "HTTP 500" : null);
         var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
-        await Caso.EjecutarAsync(App with { DrenajeSegundos = 10 }, d, default);
+        await Caso.EjecutarAsync((Opciones with { DrenajeSegundos = 10 }).Crear(), d, default);
         return d;
     }
 
@@ -142,8 +159,20 @@ public class DesplegarTests
     [InlineData("proxy caído")]
     public async Task Si_no_se_puede_volver_atras_conserva_las_dos_y_avisa(string problema)
     {
-        if (problema == "proxy caído") _servidor.AntesDeCambiar = () => { if (_servidor.Activo == Color.Green) throw new OperacionException(problema); };
-        var d = await DesplegarUnaQueEnfermaAsync(c => _servidor.Activo != Color.Green ? null : c == Color.Green ? "HTTP 500" : problema == "anterior enferma" ? problema : null);
+        if (problema == "proxy caído")
+            _servidor.AntesDeCambiar = () =>
+            {
+                if (_servidor.Activo == Color.Green)
+                    throw new OperacionException(problema);
+            };
+        var d = await DesplegarUnaQueEnfermaAsync(c =>
+        {
+            if (_servidor.Activo != Color.Green)
+                return null;
+            if (c == Color.Green)
+                return "HTTP 500";
+            return problema == "anterior enferma" ? problema : null;
+        });
         Assert.Equal(Estado.Completado, d.Estado);
         Assert.Contains(problema, d.Motivo);
         Assert.Equal(Color.Green, _servidor.Activo);
@@ -158,13 +187,12 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Drenando, Color.Green);
-        d.Avanzar(Estado.Revirtiendo);
+        d.LlevarA(Estado.Revirtiendo, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = activo;
 
-        Assert.Null(await Caso.RecuperarAsync(App, default));
+        Assert.Null(await Recuperar.EjecutarAsync(App, default));
         Assert.Equal(Estado.Revertido, d.Estado);
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
@@ -176,7 +204,7 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Salud = c => c == Color.Blue ? "HTTP 500" : null;
-        await Caso.RecuperarAsync(App, default);
+        await Recuperar.EjecutarAsync(App, default);
         Assert.Equal(2, _servidor.Contenedores.Count);
     }
 
@@ -198,9 +226,10 @@ public class DesplegarTests
     public void Un_despliegue_solo_se_revierte_despues_de_recibir_trafico()
     {
         var d = new Despliegue(App.Nombre, A, Origen.Manual, DateTime.UtcNow);
-        d.Avanzar(Estado.Verificando);
+        d.LlevarA(Estado.Verificando, Color.Green);
         Assert.Throws<DominioException>(() => d.Avanzar(Estado.Revirtiendo));
         Assert.Throws<DominioException>(() => d.Terminar(Estado.Revertido, null, DateTime.UtcNow));
+        d.Avanzar(Estado.CambiandoTrafico);
         d.Avanzar(Estado.Drenando);
         d.Avanzar(Estado.Revirtiendo);
         Assert.Throws<DominioException>(() => d.Avanzar(Estado.Drenando));
@@ -213,13 +242,44 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Verificando, Color.Green);
+        d.LlevarA(Estado.Verificando, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
 
-        Assert.Same(d, await Caso.RecuperarAsync(App, default));
+        var repetido = await Recuperar.EjecutarAsync(App, default);
+        Assert.Equal(Estado.Cancelado, d.Estado);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
-        Assert.Empty(_servidor.SinTerminar());
+        Assert.Same(repetido, Assert.Single(_servidor.SinTerminar())); // Vuelve a la cola el mismo commit, y nada más.
+        Assert.Equal((B, Origen.Webhook, Estado.EnCola), (repetido!.Sha, repetido.Origen, repetido.Estado));
+    }
+
+    [Fact]
+    public async Task Al_reiniciar_un_push_que_llega_mientras_se_recupera_no_lo_pisa_el_interrumpido()
+    {
+        await ConBlueEnProduccionAsync();
+        var interrumpido = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow).LlevarA(Estado.Construyendo, Color.Green);
+        _servidor.Guardar(interrumpido);
+        var cola = new Cola([App], _servidor, TimeProvider.System);
+        var nuevo = cola.Encolar(App, C, Origen.Webhook);
+
+        Assert.Null(await _servidor.CrearRecuperar(cola).EjecutarAsync(App, default));
+        Assert.Equal((Estado.Cancelado, Estado.EnCola), (interrumpido.Estado, nuevo.Estado));
+        Assert.Same(nuevo, await cola.LeerAsync(App, default).FirstAsync());
+    }
+
+    [Fact]
+    public async Task Al_reiniciar_solo_repite_el_ultimo_que_se_pidio()
+    {
+        await ConBlueEnProduccionAsync();
+        var enMarcha = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow).LlevarA(Estado.Construyendo, Color.Green);
+        var enCola = new Despliegue(App.Nombre, C, Origen.Manual, DateTime.UtcNow.AddSeconds(1));
+        var deOtra = new Despliegue("otra", C, Origen.Manual, DateTime.UtcNow);
+        foreach (var d in new[] { enCola, enMarcha, deOtra })
+            _servidor.Guardar(d);
+
+        var repetido = await Recuperar.EjecutarAsync(App, default);
+        Assert.Equal((C, Origen.Manual), (repetido!.Sha, repetido.Origen));
+        Assert.Equal((Estado.Cancelado, Estado.Cancelado, Estado.EnCola), (enMarcha.Estado, enCola.Estado, deOtra.Estado));
     }
 
     [Fact]
@@ -227,12 +287,12 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Drenando, Color.Green);
+        d.LlevarA(Estado.Drenando, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = Color.Green;
 
-        Assert.Null(await Caso.RecuperarAsync(App, default));
+        Assert.Null(await Recuperar.EjecutarAsync(App, default));
         Assert.Equal(Estado.Completado, d.Estado);
         Assert.Equal([Color.Green], _servidor.Contenedores.Keys);
     }
@@ -242,7 +302,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         _servidor.Activo = null;
-        await Caso.RecuperarAsync(App, default);
+        await Recuperar.EjecutarAsync(App, default);
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
     }
@@ -250,7 +310,7 @@ public class DesplegarTests
     private async Task<Despliegue> DesplegarEsperandoAsync(CommitSha sha, Origen origen = Origen.Webhook)
     {
         var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
-        await Caso.EjecutarAsync((App with { EsperarTests = true, TokenGit = "x" }).Validar(), d, default);
+        await Caso.EjecutarAsync((Opciones with { EsperarTests = true, TokenGit = "x" }).Crear(), d, default);
         return d;
     }
 
@@ -258,8 +318,16 @@ public class DesplegarTests
     public async Task Espera_a_los_tests_antes_de_construir()
     {
         _servidor.Punta = A;
-        var respuestas = new Queue<ResultadoTests>([new(EstadoTests.SinEmpezar), new(EstadoTests.EnMarcha, "CI"), new(EstadoTests.Superados)]);
-        _servidor.Tests = () => { Assert.Empty(_servidor.Pasos); return respuestas.Dequeue(); };
+        var respuestas = new Queue<ResultadoTests>([
+            new(EstadoTests.SinEmpezar),
+            new(EstadoTests.EnMarcha, "CI"),
+            new(EstadoTests.Superados),
+        ]);
+        _servidor.Tests = () =>
+        {
+            Assert.Empty(_servidor.Pasos);
+            return respuestas.Dequeue();
+        };
         Assert.Equal(Estado.Completado, (await DesplegarEsperandoAsync(A)).Estado);
         Assert.Equal([Estado.EsperandoTests, Estado.Construyendo, Estado.Completado], _servidor.Publicados);
     }
@@ -283,14 +351,19 @@ public class DesplegarTests
     public async Task Si_la_rama_avanza_mientras_espera_abandona_el_commit()
     {
         _servidor.Punta = A;
-        _servidor.Tests = () => { _servidor.Punta = B; return new(EstadoTests.EnMarcha, "CI"); };
+        _servidor.Tests = () =>
+        {
+            _servidor.Punta = B;
+            return new(EstadoTests.EnMarcha, "CI");
+        };
         Assert.Equal(Estado.Cancelado, (await DesplegarEsperandoAsync(A)).Estado);
         Assert.Empty(_servidor.Pasos);
         Assert.Equal([Estado.EsperandoTests, Estado.Cancelado], _servidor.Publicados); // No se queda pendiente para siempre.
     }
 
     [Fact]
-    public async Task A_mano_no_espera_a_los_tests() => Assert.Equal(Estado.Completado, (await DesplegarEsperandoAsync(A, Origen.Manual)).Estado);
+    public async Task A_mano_no_espera_a_los_tests() =>
+        Assert.Equal(Estado.Completado, (await DesplegarEsperandoAsync(A, Origen.Manual)).Estado);
 
     [Fact]
     public async Task Un_webhook_repetido_no_cambia_el_estado_publicado()
@@ -305,7 +378,17 @@ public class DesplegarTests
     private async Task<Despliegue> DesplegarConMigracionAsync(CommitSha sha, Origen origen = Origen.Webhook)
     {
         var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
-        await Caso.EjecutarAsync(App with { ComandoMigracion = ["--migrar"], Variables = new Dictionary<string, string> { ["A"] = "local" } }, d, default);
+        await Caso.EjecutarAsync(
+            (
+                Opciones with
+                {
+                    ComandoMigracion = ["--migrar"],
+                    Variables = new Dictionary<string, string> { ["A"] = "local" },
+                }
+            ).Crear(),
+            d,
+            default
+        );
         return d;
     }
 
@@ -328,9 +411,12 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         _servidor.Punta = B;
-        if (fallo == "migración") _servidor.AlMigrar = () => throw new OperacionException(fallo);
-        if (fallo == "AppConfig") _servidor.Externas = () => throw new OperacionException(fallo);
-        if (fallo == "nombre") _servidor.Externas = () => new() { ["no válido"] = "x" };
+        if (fallo == "migración")
+            _servidor.AlMigrar = () => throw new OperacionException(fallo);
+        if (fallo == "AppConfig")
+            _servidor.Externas = () => throw new OperacionException(fallo);
+        if (fallo == "nombre")
+            _servidor.Externas = () => new() { ["no válido"] = "x" };
         var d = await DesplegarConMigracionAsync(B);
         Assert.Equal(Estado.Fallido, d.Estado);
         Assert.Contains(fallo, d.Motivo);
@@ -399,18 +485,86 @@ public class DesplegarTests
     [Fact]
     public void Rechaza_aplicaciones_mal_definidas()
     {
-        foreach (var mala in new[]
-        {
-            App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { AppConfigUrl = "https://x" }, App with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 }, App with { Capacidades = ["SYS_ADMIN"] }, App with { Capacidades = ["ALL"] },
-            App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
-        }) Assert.Throws<DominioException>(() => mala.Validar());
+        foreach (
+            var mala in new[]
+            {
+                Opciones with
+                {
+                    Nombre = "Mi App",
+                },
+                Opciones with
+                {
+                    Repositorio = "tienda",
+                },
+                Opciones with
+                {
+                    Rama = "--upload-pack=x",
+                },
+                Opciones with
+                {
+                    Url = "ext::sh -c id",
+                },
+                Opciones with
+                {
+                    Dominios = [],
+                },
+                Opciones with
+                {
+                    PuertoBlue = 8081,
+                    PuertoGreen = 8081,
+                },
+                Opciones with
+                {
+                    RutaSalud = "health",
+                },
+                Opciones with
+                {
+                    MemoriaMb = 0,
+                },
+                Opciones with
+                {
+                    AppConfigUrl = "https://x",
+                },
+                Opciones with
+                {
+                    AppConfigUrl = "ftp://x",
+                    AppConfigKey = "k",
+                },
+                Opciones with
+                {
+                    EsperarTests = true,
+                },
+                Opciones with
+                {
+                    PublicarEstado = true,
+                },
+                Opciones with
+                {
+                    Cpus = 0,
+                },
+                Opciones with
+                {
+                    Capacidades = ["SYS_ADMIN"],
+                },
+                Opciones with
+                {
+                    Capacidades = ["ALL"],
+                },
+                Opciones with
+                {
+                    Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" },
+                },
+            }
+        )
+            Assert.Throws<DominioException>(() => mala.Crear());
     }
 
     [Fact]
     public void El_formato_de_github_no_sale_de_su_adaptador()
     {
-        Assert.DoesNotContain(typeof(Desplegar).Assembly.GetReferencedAssemblies(), a => a.Name is "System.Text.Json" or "System.Security.Cryptography");
+        Assert.DoesNotContain(typeof(Desplegar).Assembly.GetReferencedAssemblies(), a =>
+            a.Name is "System.Text.Json" or "System.Security.Cryptography"
+        );
         Assert.DoesNotContain(typeof(Desplegar).Assembly.GetTypes(), t => t.Name.Contains("GitHub") || t.Name.Contains("Webhook"));
     }
 
@@ -418,7 +572,8 @@ public class DesplegarTests
     public void El_dominio_y_los_casos_de_uso_no_dependen_de_adaptadores()
     {
         Assert.All(typeof(Aplicacion).Assembly.GetReferencedAssemblies(), a => Assert.StartsWith("System.", a.Name));
-        Assert.All(typeof(Desplegar).Assembly.GetReferencedAssemblies().Where(a => !a.Name!.StartsWith("System.")),
-            a => Assert.Contains(a.Name, new[] { "ZeroDeployer.Domain", "Microsoft.Extensions.Logging.Abstractions" }));
+        Assert.All(typeof(Desplegar).Assembly.GetReferencedAssemblies().Where(a => !a.Name!.StartsWith("System.")), a =>
+            Assert.Contains(a.Name, new[] { "ZeroDeployer.Domain", "Microsoft.Extensions.Logging.Abstractions" })
+        );
     }
 }
