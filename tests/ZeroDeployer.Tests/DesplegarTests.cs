@@ -402,7 +402,7 @@ public class DesplegarTests
         foreach (var mala in new[]
         {
             App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { AppConfigUrl = "https://x" }, App with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 },
+            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { AppConfigUrl = "https://x" }, App with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 }, App with { Capacidades = ["SYS_ADMIN"] }, App with { Capacidades = ["ALL"] },
             App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
         }) Assert.Throws<DominioException>(() => mala.Validar());
     }

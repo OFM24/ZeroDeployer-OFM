@@ -70,7 +70,9 @@ public class Docker(IOptions<Opciones> opciones) : IContenedores
         List<string> argumentos = ["create", "--name", nombre, "--network", opciones.Value.Red, "--label", $"{EtiquetaApp}={app.Nombre}", "--label", $"{EtiquetaSha}={sha}",
             "--log-opt", "max-size=10m", "--log-opt", "max-file=3",
             // Con el mismo valor en las dos no puede usar swap: ralentizaría todo el servidor.
-            "--memory", $"{app.MemoriaMb}m", "--memory-swap", $"{app.MemoriaMb}m", "--cpus", app.Cpus.ToString(CultureInfo.InvariantCulture), .. extra];
+            "--memory", $"{app.MemoriaMb}m", "--memory-swap", $"{app.MemoriaMb}m", "--cpus", app.Cpus.ToString(CultureInfo.InvariantCulture),
+            // Quien se cuele en la aplicación no puede ganar permisos ni agotar los procesos del servidor.
+            "--security-opt", "no-new-privileges", "--pids-limit", "512", "--cap-drop", "ALL", .. app.Capacidades.SelectMany(c => new[] { "--cap-add", c }), .. extra];
         foreach (var variable in app.Variables.Keys) argumentos.AddRange(["-e", variable]); // Sin valor: Docker lo toma del entorno.
         argumentos.Add(Imagen(app, sha));
         argumentos.AddRange(comando);

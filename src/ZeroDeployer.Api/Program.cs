@@ -54,6 +54,8 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 
 var app = builder.Build();
+foreach (var a in aplicaciones.Where(a => a.AppConfigUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true))
+    app.Logger.LogWarning("{Aplicacion}: AppConfigUrl es http, así que sus secretos viajan sin cifrar. Usa https.", a.Nombre);
 app.UseExceptionHandler();
 app.Use((http, siguiente) =>
 {
