@@ -30,11 +30,11 @@ public class FaseDescarte(IGit git, ITests tests, IContenedores contenedores, Ti
             anterior = resultado;
             if (resultado.Estado == EstadoTests.Superados) return null;
             if (resultado.Estado == EstadoTests.Fallidos) throw new OperacionException($"Los tests no han pasado: {resultado.Detalle}.");
-            if (reloj.GetElapsedTime(inicio).TotalMinutes >= app.TestsTimeoutMinutos)
+            if (reloj.GetElapsedTime(inicio).TotalMinutes >= app.GitHub.TestsTimeoutMinutos)
                 throw new OperacionException(resultado.Estado == EstadoTests.SinEmpezar
-                    ? $"En {app.TestsTimeoutMinutos} minutos no ha aparecido ningún test para este commit."
-                    : $"Los tests no han terminado en {app.TestsTimeoutMinutos} minutos: {resultado.Detalle}.");
-            await Task.Delay(TimeSpan.FromSeconds(app.TestsIntervaloSegundos), reloj, ct);
+                    ? $"En {app.GitHub.TestsTimeoutMinutos} minutos no ha aparecido ningún test para este commit."
+                    : $"Los tests no han terminado en {app.GitHub.TestsTimeoutMinutos} minutos: {resultado.Detalle}.");
+            await Task.Delay(TimeSpan.FromSeconds(app.GitHub.TestsIntervaloSegundos), reloj, ct);
             try
             {
                 var punta = await git.PuntaAsync(app, ct);

@@ -1,8 +1,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using ZeroDeployer.Api;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Tests;
+
+public static class Ejemplos
+{
+    /// <summary>Válida y con lo mínimo. Cada prueba cambia solo lo que le importa.</summary>
+    public static readonly OpcionesAplicacion Tienda = new() { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"] };
+}
 
 /// <summary>Las esperas acaban al momento, pero para el código ha pasado su tiempo.</summary>
 public class RelojRapido : TimeProvider
@@ -78,13 +85,13 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     public Task MigrarAsync(Aplicacion app, CommitSha sha, Action<string> log, CancellationToken ct)
     {
         Pasos.Add("migrar");
-        VariablesUsadas = app.Variables;
+        VariablesUsadas = app.Entorno.Variables;
         AlMigrar();
         return Task.CompletedTask;
     }
     public Task ArrancarAsync(Aplicacion app, Color color, CommitSha sha, CancellationToken ct)
     {
-        VariablesUsadas = app.Variables;
+        VariablesUsadas = app.Entorno.Variables;
         Pasos.Add($"arrancar {color}");
         Contenedores[color] = new(sha, true);
         AlArrancar();

@@ -15,7 +15,7 @@ public class FaseImagen(IGit git, IContenedores contenedores, IVariables variabl
         }
         using var turno = await turnos.OcuparAsync(() => curso.Anotar("Esperando a que terminen otros builds."), ct);
         using var limite = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limite.CancelAfter(TimeSpan.FromMinutes(app.BuildTimeoutMinutos));
+        limite.CancelAfter(TimeSpan.FromMinutes(app.Plazos.BuildMinutos));
         try
         {
             using var codigo = await git.DescargarAsync(app, curso.Sha, curso.AnotarSalida, limite.Token);
@@ -23,7 +23,7 @@ public class FaseImagen(IGit git, IContenedores contenedores, IVariables variabl
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new OperacionException($"El build ha superado los {app.BuildTimeoutMinutos} minutos.");
+            throw new OperacionException($"El build ha superado los {app.Plazos.BuildMinutos} minutos.");
         }
     }
 
@@ -37,7 +37,7 @@ public class FaseImagen(IGit git, IContenedores contenedores, IVariables variabl
 
     public async Task MigrarAsync(DespliegueEnCurso curso, Aplicacion completa, CancellationToken ct)
     {
-        if (completa.ComandoMigracion.Count == 0) return;
+        if (!completa.Migracion.Hay) return;
         if (!curso.PorPush && !await EsLaPuntaAsync(curso, ct))
         {
             curso.Anotar("Es un commit anterior: no se ejecuta la migración.");

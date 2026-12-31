@@ -10,7 +10,7 @@ public class WebhookGitHubTests
 {
     private const string Secreto = "secreto-de-prueba-de-32-caracteres";
     private static readonly string Sha = new('a', 40);
-    private static readonly Aplicacion App = new() { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"] };
+    private static readonly Aplicacion App = Ejemplos.Tienda.Crear();
 
     private static WebhookGitHub Crear(string secreto = Secreto)
     {

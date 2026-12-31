@@ -9,7 +9,7 @@ public class ConsultarAplicacionesTests
     private readonly ServidorFalso _servidor = new();
 
     private async Task<EstadoAplicacion> ConsultarAsync(IProxy? proxy = null) =>
-        Assert.Single(await new ConsultarAplicaciones([new Aplicacion { Nombre = "demo" }], proxy ?? _servidor, _servidor, _servidor, _servidor).EjecutarAsync(default));
+        Assert.Single(await new ConsultarAplicaciones([Ejemplos.Tienda.Crear()], proxy ?? _servidor, _servidor, _servidor, _servidor).EjecutarAsync(default));
 
     [Fact]
     public async Task Dice_que_color_recibe_el_trafico_y_que_version_tiene()

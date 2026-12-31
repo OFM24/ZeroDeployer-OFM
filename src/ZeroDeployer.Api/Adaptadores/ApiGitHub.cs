@@ -17,12 +17,12 @@ public class ApiGitHub(HttpClient http, ILogger<ApiGitHub> log) : ITests, IEstad
         HttpStatusCode estado;
         try
         {
-            using var respuesta = await PedirAsync(app, HttpMethod.Get, $"actions/runs?head_sha={sha}&branch={Uri.EscapeDataString(app.Rama)}&event=push&per_page=100", null, ct);
+            using var respuesta = await PedirAsync(app, HttpMethod.Get, $"actions/runs?head_sha={sha}&branch={Uri.EscapeDataString(app.Codigo.Rama)}&event=push&per_page=100", null, ct);
             if (respuesta.IsSuccessStatusCode) return Resumir((await respuesta.Content.ReadFromJsonAsync<Ejecuciones>(ct))?.Lista ?? []);
             estado = respuesta.StatusCode;
             var agotado = respuesta.Headers.Contains("Retry-After") || (respuesta.Headers.TryGetValues("X-RateLimit-Remaining", out var quedan) && quedan.First() == "0");
             if (estado is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound || (estado == HttpStatusCode.Forbidden && !agotado))
-                throw new OperacionException($"GitHub no deja leer los tests de {app.Repositorio} ({(int)estado}). TokenGit necesita el permiso Actions: read.");
+                throw new OperacionException($"GitHub no deja leer los tests de {app.Codigo.Repositorio} ({(int)estado}). TokenGit necesita el permiso Actions: read.");
         }
         catch (Exception ex) when (EsPasajero(ex, ct)) { return new(EstadoTests.EnMarcha, "GitHub no responde"); }
         return new(EstadoTests.EnMarcha, $"GitHub ha respondido {(int)estado}");
@@ -30,7 +30,7 @@ public class ApiGitHub(HttpClient http, ILogger<ApiGitHub> log) : ITests, IEstad
 
     public async Task PublicarAsync(Aplicacion app, Despliegue d, CancellationToken ct)
     {
-        if (!app.PublicarEstado) return;
+        if (!app.GitHub.PublicarEstado) return;
         var (estado, texto) = d.Estado switch
         {
             Estado.Completado => ("success", d.Motivo ?? "En producción."),
@@ -59,8 +59,8 @@ public class ApiGitHub(HttpClient http, ILogger<ApiGitHub> log) : ITests, IEstad
 
     private async Task<HttpResponseMessage> PedirAsync(Aplicacion app, HttpMethod metodo, string ruta, object? cuerpo, CancellationToken ct)
     {
-        using var peticion = new HttpRequestMessage(metodo, $"repos/{app.Repositorio}/{ruta}") { Content = cuerpo is null ? null : JsonContent.Create(cuerpo) };
-        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", app.TokenGit);
+        using var peticion = new HttpRequestMessage(metodo, $"repos/{app.Codigo.Repositorio}/{ruta}") { Content = cuerpo is null ? null : JsonContent.Create(cuerpo) };
+        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", app.Codigo.Token);
         peticion.Headers.UserAgent.ParseAdd("ZeroDeployer"); // GitHub lo exige.
         peticion.Headers.Accept.ParseAdd("application/vnd.github+json");
         peticion.Headers.Add("X-GitHub-Api-Version", "2022-11-28");

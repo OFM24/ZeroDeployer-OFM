@@ -11,11 +11,11 @@ public class AppConfig(HttpClient http) : IVariables
     public async Task<IReadOnlyDictionary<string, string>> ObtenerAsync(Aplicacion app, CancellationToken ct)
     {
         var variables = new Dictionary<string, string>();
-        if (string.IsNullOrEmpty(app.AppConfigUrl)) return variables;
+        if (string.IsNullOrEmpty(app.Entorno.AppConfigUrl)) return variables;
         try
         {
-            using var peticion = new HttpRequestMessage(HttpMethod.Get, app.AppConfigUrl.TrimEnd('/') + "/api/v1/config");
-            peticion.Headers.Add("X-Api-Key", app.AppConfigKey);
+            using var peticion = new HttpRequestMessage(HttpMethod.Get, app.Entorno.AppConfigUrl.TrimEnd('/') + "/api/v1/config");
+            peticion.Headers.Add("X-Api-Key", app.Entorno.AppConfigKey);
             using var respuesta = await http.SendAsync(peticion, ct);
             if (respuesta.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new OperacionException("AppConfig ha rechazado AppConfigKey.");
             if (!respuesta.IsSuccessStatusCode) throw new OperacionException($"AppConfig ha respondido {(int)respuesta.StatusCode}.");

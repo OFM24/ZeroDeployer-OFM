@@ -61,7 +61,7 @@ public sealed class Caddy : IProxy, IDisposable
     }
 
     public Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct) =>
-        GuardarRutaAsync(app.Nombre, app.Dominios, $"{Docker.Nombre(app, color)}:{app.PuertoInterno}", null, ct);
+        GuardarRutaAsync(app.Nombre, app.Dominios, $"{Docker.Nombre(app, color)}:{app.Puertos.Interno}", null, ct);
 
     // El prefijo separa las aplicaciones de la ruta propia: ningún nombre de aplicación contiene "_".
     private static string Id(string nombre) => "zd_" + nombre;

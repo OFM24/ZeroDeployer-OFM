@@ -1,3 +1,4 @@
+using ZeroDeployer.Api;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -8,24 +9,16 @@ public class LogDelDespliegueTests
 {
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40));
     private static readonly CommitSha B = CommitSha.Crear(new('b', 40));
-    private static readonly Aplicacion App = new Aplicacion
-    {
-        Nombre = "tienda",
-        Repositorio = "ofm/tienda",
-        Dominios = ["tienda.example.com"],
-        DrenajeSegundos = 2,
-        SaludIntervaloSegundos = 1,
-        SaludTimeoutSegundos = 5
-    }.Validar();
+    private static readonly OpcionesAplicacion App = Ejemplos.Tienda with { DrenajeSegundos = 2, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 5 };
 
     private readonly ServidorFalso _servidor = new();
 
     /// <summary>B sobre A, que está en Blue.</summary>
-    private async Task<Despliegue> DesplegarSobreBlueAsync(Aplicacion? app = null, Origen origen = Origen.Manual, CancellationToken ct = default)
+    private async Task<Despliegue> DesplegarSobreBlueAsync(OpcionesAplicacion? app = null, Origen origen = Origen.Manual, CancellationToken ct = default)
     {
         (_servidor.Activo, _servidor.Contenedores[Color.Blue], _servidor.Punta) = (Color.Blue, new(A, true), B);
         var d = new Despliegue(App.Nombre, B, origen, DateTime.UtcNow);
-        await _servidor.CrearDesplegar().EjecutarAsync(app ?? App, d, ct);
+        await _servidor.CrearDesplegar().EjecutarAsync((app ?? App).Crear(), d, ct);
         return d;
     }
 
@@ -41,7 +34,7 @@ public class LogDelDespliegueTests
         _servidor.Externas = () => new() { ["B"] = "x" };
         var salud = new Queue<string?>(["no acepta conexiones", null, null, "HTTP 503", null]);
         _servidor.Salud = _ => salud.Dequeue();
-        var app = (App with { EsperarTests = true, PublicarEstado = true, TokenGit = "x", ComandoMigracion = ["--migrar"] }).Validar();
+        var app = App with { EsperarTests = true, PublicarEstado = true, TokenGit = "x", ComandoMigracion = ["--migrar"] };
 
         var d = await DesplegarSobreBlueAsync(app, Origen.Webhook);
 

@@ -69,7 +69,7 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
     /// <returns>True si se ha vuelto a la anterior y el despliegue ya ha terminado.</returns>
     private async Task<bool> DrenarAsync(DespliegueEnCurso curso, Color nuevo, Color antiguo, CancellationToken ct)
     {
-        curso.Anotar($"Esperando {curso.App.DrenajeSegundos} s a que {antiguo} termine sus peticiones.");
+        curso.Anotar($"Esperando {curso.App.Plazos.DrenajeSegundos} s a que {antiguo} termine sus peticiones.");
         // Con la nueva enferma, la anterior se conserva: puede hacer falta para arreglarlo a mano.
         if (await ObservarAsync(curso, nuevo, ct) is { } fallo) return await RevertirAsync(curso, nuevo, antiguo, fallo, ct);
         await contenedores.RetirarAsync(curso.App, antiguo, ct);
@@ -102,12 +102,12 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
         var app = curso.App;
         var inicio = reloj.GetTimestamp();
         var fallos = 0;
-        while (fallos > 0 || reloj.GetElapsedTime(inicio).TotalSeconds < app.DrenajeSegundos)
+        while (fallos > 0 || reloj.GetElapsedTime(inicio).TotalSeconds < app.Plazos.DrenajeSegundos)
         {
-            await Task.Delay(TimeSpan.FromSeconds(app.SaludIntervaloSegundos), reloj, ct);
+            await Task.Delay(TimeSpan.FromSeconds(app.Salud.IntervaloSegundos), reloj, ct);
             var fallo = await sonda.ProbarAsync(app, color, ct);
             fallos = fallo is null ? 0 : fallos + 1;
-            if (fallo is not null) curso.Anotar($"{app.RutaSalud}: {fallo} ({fallos} de {FallosParaRevertir})");
+            if (fallo is not null) curso.Anotar($"{app.Salud.Ruta}: {fallo} ({fallos} de {FallosParaRevertir})");
             if (fallos == FallosParaRevertir) return fallo;
         }
         return null;
@@ -120,13 +120,13 @@ public class FaseProduccion(IContenedores contenedores, IProxy proxy, ISondaSalu
         while (true)
         {
             var fallo = await sonda.ProbarAsync(app, color, ct);
-            curso.Anotar($"{app.RutaSalud}: {fallo ?? "200 OK"}");
+            curso.Anotar($"{app.Salud.Ruta}: {fallo ?? "200 OK"}");
             if (fallo is null) return;
             if (await contenedores.BuscarAsync(app, color, ct) is not { EnMarcha: true })
                 throw new OperacionException("El contenedor nuevo se ha parado al arrancar.");
-            if (reloj.GetElapsedTime(inicio).TotalSeconds + app.SaludIntervaloSegundos > app.SaludTimeoutSegundos)
-                throw new OperacionException($"{app.RutaSalud} no ha respondido 200 en {app.SaludTimeoutSegundos} s. Último intento: {fallo}");
-            await Task.Delay(TimeSpan.FromSeconds(app.SaludIntervaloSegundos), reloj, ct);
+            if (reloj.GetElapsedTime(inicio).TotalSeconds + app.Salud.IntervaloSegundos > app.Salud.TimeoutSegundos)
+                throw new OperacionException($"{app.Salud.Ruta} no ha respondido 200 en {app.Salud.TimeoutSegundos} s. Último intento: {fallo}");
+            await Task.Delay(TimeSpan.FromSeconds(app.Salud.IntervaloSegundos), reloj, ct);
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using ZeroDeployer.Api;
 using ZeroDeployer.Api.Adaptadores;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
@@ -10,7 +11,8 @@ namespace ZeroDeployer.Tests;
 public class ApiGitHubTests
 {
     private static readonly CommitSha Sha = CommitSha.Crear(new('a', 40));
-    private static readonly Aplicacion App = new() { Nombre = "tienda", Repositorio = "ofm/tienda", TokenGit = "secreto", Rama = "rama/x", PublicarEstado = true };
+    private static readonly OpcionesAplicacion Opciones = Ejemplos.Tienda with { TokenGit = "secreto", Rama = "rama/x", PublicarEstado = true };
+    private static readonly Aplicacion App = Opciones.Crear();
 
     private sealed class Servidor(Func<HttpResponseMessage> responder) : HttpMessageHandler
     {
@@ -71,7 +73,7 @@ public class ApiGitHubTests
         await Crear(() => throw new HttpRequestException()).Api.PublicarAsync(App, d, default);
         await Crear(() => new(HttpStatusCode.Forbidden)).Api.PublicarAsync(App, d, default);
         (api, servidor) = Crear(() => new(HttpStatusCode.Created));
-        await api.PublicarAsync(App with { PublicarEstado = false }, d, default);
+        await api.PublicarAsync((Opciones with { PublicarEstado = false }).Crear(), d, default);
         Assert.Null(servidor.Peticion);
     }
 }

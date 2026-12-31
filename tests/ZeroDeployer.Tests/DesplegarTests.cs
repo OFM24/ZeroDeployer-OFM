@@ -1,3 +1,4 @@
+using ZeroDeployer.Api;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -6,7 +7,8 @@ namespace ZeroDeployer.Tests;
 public class DesplegarTests
 {
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
-    private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
+    private static readonly OpcionesAplicacion Opciones = Ejemplos.Tienda with { DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 };
+    private static readonly Aplicacion App = Opciones.Crear();
     private readonly ServidorFalso _servidor = new();
     private Desplegar Caso => _servidor.CrearDesplegar();
     private Recuperar Recuperar => _servidor.CrearRecuperar(App);
@@ -31,7 +33,7 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         var respuestas = new Queue<string?>(["no acepta conexiones", null]);
         _servidor.Salud = _ => respuestas.Dequeue();
-        var app = App with { SaludTimeoutSegundos = 5 };
+        var app = (Opciones with { SaludTimeoutSegundos = 5 }).Crear();
         var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
         await Caso.EjecutarAsync(app, d, default);
 
@@ -110,7 +112,7 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         _servidor.Salud = salud ?? (c => c == Color.Green && _servidor.Activo == Color.Green ? "HTTP 500" : null);
         var d = new Despliegue(App.Nombre, B, Origen.Manual, DateTime.UtcNow);
-        await Caso.EjecutarAsync(App with { DrenajeSegundos = 10 }, d, default);
+        await Caso.EjecutarAsync((Opciones with { DrenajeSegundos = 10 }).Crear(), d, default);
         return d;
     }
 
@@ -266,7 +268,7 @@ public class DesplegarTests
     private async Task<Despliegue> DesplegarEsperandoAsync(CommitSha sha, Origen origen = Origen.Webhook)
     {
         var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
-        await Caso.EjecutarAsync((App with { EsperarTests = true, TokenGit = "x" }).Validar(), d, default);
+        await Caso.EjecutarAsync((Opciones with { EsperarTests = true, TokenGit = "x" }).Crear(), d, default);
         return d;
     }
 
@@ -321,7 +323,7 @@ public class DesplegarTests
     private async Task<Despliegue> DesplegarConMigracionAsync(CommitSha sha, Origen origen = Origen.Webhook)
     {
         var d = new Despliegue(App.Nombre, sha, origen, DateTime.UtcNow);
-        await Caso.EjecutarAsync(App with { ComandoMigracion = ["--migrar"], Variables = new Dictionary<string, string> { ["A"] = "local" } }, d, default);
+        await Caso.EjecutarAsync((Opciones with { ComandoMigracion = ["--migrar"], Variables = new Dictionary<string, string> { ["A"] = "local" } }).Crear(), d, default);
         return d;
     }
 
@@ -417,10 +419,10 @@ public class DesplegarTests
     {
         foreach (var mala in new[]
         {
-            App with { Nombre = "Mi App" }, App with { Repositorio = "tienda" }, App with { Rama = "--upload-pack=x" }, App with { Url = "ext::sh -c id" },
-            App with { Dominios = [] }, App with { PuertoBlue = 8081, PuertoGreen = 8081 }, App with { RutaSalud = "health" }, App with { MemoriaMb = 0 }, App with { AppConfigUrl = "https://x" }, App with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, App with { EsperarTests = true }, App with { PublicarEstado = true }, App with { Cpus = 0 }, App with { Capacidades = ["SYS_ADMIN"] }, App with { Capacidades = ["ALL"] },
-            App with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
-        }) Assert.Throws<DominioException>(() => mala.Validar());
+            Opciones with { Nombre = "Mi App" }, Opciones with { Repositorio = "tienda" }, Opciones with { Rama = "--upload-pack=x" }, Opciones with { Url = "ext::sh -c id" },
+            Opciones with { Dominios = [] }, Opciones with { PuertoBlue = 8081, PuertoGreen = 8081 }, Opciones with { RutaSalud = "health" }, Opciones with { MemoriaMb = 0 }, Opciones with { AppConfigUrl = "https://x" }, Opciones with { AppConfigUrl = "ftp://x", AppConfigKey = "k" }, Opciones with { EsperarTests = true }, Opciones with { PublicarEstado = true }, Opciones with { Cpus = 0 }, Opciones with { Capacidades = ["SYS_ADMIN"] }, Opciones with { Capacidades = ["ALL"] },
+            Opciones with { Variables = new Dictionary<string, string> { ["DOCKER_HOST"] = "x" } }
+        }) Assert.Throws<DominioException>(() => mala.Crear());
     }
 
     [Fact]

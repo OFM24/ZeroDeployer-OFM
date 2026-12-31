@@ -10,7 +10,7 @@ public class SondaHttp(HttpClient http) : ISondaSalud
     {
         try
         {
-            using var respuesta = await http.GetAsync($"http://{Docker.Nombre(app, color)}:{app.PuertoInterno}{app.RutaSalud}", HttpCompletionOption.ResponseHeadersRead, ct);
+            using var respuesta = await http.GetAsync($"http://{Docker.Nombre(app, color)}:{app.Puertos.Interno}{app.Salud.Ruta}", HttpCompletionOption.ResponseHeadersRead, ct);
             return respuesta.StatusCode == HttpStatusCode.OK ? null : $"HTTP {(int)respuesta.StatusCode}";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested) { return ex is HttpRequestException ? "no acepta conexiones" : "no responde a tiempo"; }

@@ -56,7 +56,7 @@ public class Desplegar(FaseDescarte descarte, FaseImagen imagen, FaseProduccion 
             curso.Terminar(Estado.Cancelado, motivo);
             return true;
         }
-        if (!curso.App.EsperarTests || !curso.PorPush) return false;
+        if (!curso.App.GitHub.EsperarTests || !curso.PorPush) return false;
 
         curso.Avanzar(Estado.EsperandoTests);
         await curso.PublicarAsync(ct);

@@ -12,17 +12,10 @@ builder.Configuration.AddJsonFile(builder.Configuration["ZeroDeployer:FicheroApl
 Secretos.Resolver(builder.Configuration, "Aplicaciones", Environment.GetEnvironmentVariable);
 var servicios = builder.Services;
 
-var aplicaciones = (builder.Configuration.GetSection("Aplicaciones").Get<List<Aplicacion>>() ?? []).Select(a => a.Validar()).ToList();
-if (aplicaciones.Count == 0) throw new DominioException("No hay ninguna aplicación en aplicaciones.json.");
-foreach (var (que, repetidos) in new[]
-{
-    ("el nombre", aplicaciones.Select(a => a.Nombre)), ("el dominio", aplicaciones.SelectMany(a => a.Dominios.Select(d => d.ToLowerInvariant()))),
-    ("el puerto", aplicaciones.SelectMany(a => new[] { a.PuertoBlue, a.PuertoGreen }).OfType<int>().Select(p => p.ToString()))
-})
-    if (repetidos.GroupBy(x => x).FirstOrDefault(g => g.Count() > 1) is { } grupo) throw new DominioException($"Dos aplicaciones comparten {que} '{grupo.Key}'.");
+var aplicaciones = OpcionesAplicacion.Leer(builder.Configuration);
 
 servicios.AddOptions<Opciones>().BindConfiguration("ZeroDeployer").ValidateDataAnnotations().ValidateOnStart();
-servicios.AddSingleton<IReadOnlyList<Aplicacion>>(aplicaciones);
+servicios.AddSingleton(aplicaciones);
 servicios.AddSingleton(TimeProvider.System);
 servicios.AddSingleton<IRegistro, RegistroFicheros>();
 servicios.AddSingleton<IGit, Git>();
@@ -60,7 +53,7 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 
 var app = builder.Build();
-foreach (var a in aplicaciones.Where(a => a.AppConfigUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true))
+foreach (var a in aplicaciones.Where(a => a.Entorno.AppConfigUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true))
     app.Logger.LogWarning("{Aplicacion}: AppConfigUrl es http, así que sus secretos viajan sin cifrar. Usa https.", a.Nombre);
 app.UseExceptionHandler();
 app.Use((http, siguiente) =>
@@ -104,8 +97,8 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (contexto, siguiente) =>
 // Elegidos uno a uno: la configuración completa contiene tokens y secretos.
 api.MapGet("/aplicaciones", async (ConsultarAplicaciones consultar, IOptions<Opciones> opciones, CancellationToken ct) => (await consultar.EjecutarAsync(ct)).Select(e => new
 {
-    e.Aplicacion.Nombre, e.Aplicacion.Repositorio, e.Aplicacion.Rama, e.Aplicacion.RutaSalud, e.Aplicacion.DrenajeSegundos, e.Aplicacion.MemoriaMb, e.Aplicacion.Cpus, e.Aplicacion.EsperarTests,
-    ConMigracion = e.Aplicacion.ComandoMigracion.Count > 0, EnGitHub = e.Aplicacion.Url is null,
+    e.Aplicacion.Nombre, e.Aplicacion.Codigo.Repositorio, e.Aplicacion.Codigo.Rama, RutaSalud = e.Aplicacion.Salud.Ruta, e.Aplicacion.Plazos.DrenajeSegundos, e.Aplicacion.Limites.MemoriaMb, e.Aplicacion.Limites.Cpus, e.Aplicacion.GitHub.EsperarTests,
+    ConMigracion = e.Aplicacion.Migracion.Hay, EnGitHub = e.Aplicacion.Codigo.EnGitHub,
     Direcciones = e.Aplicacion.Dominios.Select(d => (opciones.Value.Https ? "https://" : "http://") + d),
     e.Activo, Colores = e.Colores.Select(c => new { c.Color, c.Contenedor?.Sha, EnMarcha = c.Contenedor?.EnMarcha ?? false }), e.Fallo, e.Error, e.Ultimo
 }));

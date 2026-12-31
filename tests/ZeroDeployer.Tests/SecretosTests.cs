@@ -36,7 +36,7 @@ public class SecretosTests
     }
 
     private static Task<IReadOnlyDictionary<string, string>> LeerAsync(HttpStatusCode codigo, string cuerpo) =>
-        new Api.Adaptadores.AppConfig(new HttpClient(new Servidor(codigo, cuerpo))).ObtenerAsync(new Aplicacion { AppConfigUrl = "https://config.example.com/", AppConfigKey = "k" }, default);
+        new Api.Adaptadores.AppConfig(new HttpClient(new Servidor(codigo, cuerpo))).ObtenerAsync((Ejemplos.Tienda with { AppConfigUrl = "https://config.example.com/", AppConfigKey = "k" }).Crear(), default);
 
     [Fact]
     public async Task Convierte_la_configuracion_en_variables()
