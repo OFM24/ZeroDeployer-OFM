@@ -15,6 +15,18 @@ public class RelojRapido : TimeProvider
     }
 }
 
+public static class Recorridos
+{
+    /// <summary>Lo lleva hasta ese estado por los pasos obligatorios, sin tests ni migración.</summary>
+    public static Despliegue LlevarA(this Despliegue despliegue, Estado hasta, Color color)
+    {
+        Estado[] pasos = [Estado.Construyendo, Estado.Arrancando, Estado.Verificando, Estado.CambiandoTrafico, Estado.Drenando, Estado.Revirtiendo];
+        foreach (var paso in pasos.TakeWhile(p => despliegue.Estado != hasta)) despliegue.Avanzar(paso, color);
+        Assert.Equal(hasta, despliegue.Estado);
+        return despliegue;
+    }
+}
+
 /// <summary>Servidor simulado: anota en <see cref="Pasos"/> lo que se le pide, en orden.</summary>
 public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedores, IProxy, ISondaSalud, IAvisos, IRegistro
 {

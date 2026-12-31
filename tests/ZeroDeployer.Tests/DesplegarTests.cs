@@ -158,8 +158,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Drenando, Color.Green);
-        d.Avanzar(Estado.Revirtiendo);
+        d.LlevarA(Estado.Revirtiendo, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = activo;
@@ -198,9 +197,10 @@ public class DesplegarTests
     public void Un_despliegue_solo_se_revierte_despues_de_recibir_trafico()
     {
         var d = new Despliegue(App.Nombre, A, Origen.Manual, DateTime.UtcNow);
-        d.Avanzar(Estado.Verificando);
+        d.LlevarA(Estado.Verificando, Color.Green);
         Assert.Throws<DominioException>(() => d.Avanzar(Estado.Revirtiendo));
         Assert.Throws<DominioException>(() => d.Terminar(Estado.Revertido, null, DateTime.UtcNow));
+        d.Avanzar(Estado.CambiandoTrafico);
         d.Avanzar(Estado.Drenando);
         d.Avanzar(Estado.Revirtiendo);
         Assert.Throws<DominioException>(() => d.Avanzar(Estado.Drenando));
@@ -213,7 +213,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Verificando, Color.Green);
+        d.LlevarA(Estado.Verificando, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
 
@@ -227,7 +227,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         var d = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow);
-        d.Avanzar(Estado.Drenando, Color.Green);
+        d.LlevarA(Estado.Drenando, Color.Green);
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = Color.Green;

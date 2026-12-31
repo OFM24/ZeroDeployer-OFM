@@ -38,8 +38,21 @@ public class Despliegue
         (Id, Aplicacion, Sha, Origen, Creado) = ($"{ahoraUtc:yyyyMMddHHmmssfff}-{Guid.NewGuid().ToString("N")[..6]}", aplicacion, sha, origen, ahoraUtc);
     }
 
-    private static readonly Estado[] Orden =
-        [Estado.EnCola, Estado.EsperandoTests, Estado.Construyendo, Estado.Migrando, Estado.Arrancando, Estado.Verificando, Estado.CambiandoTrafico, Estado.Drenando];
+    /// <summary>A qué se puede pasar desde cada estado, finales incluidos. Los finales no están: de ellos no se sale.</summary>
+    private static readonly Dictionary<Estado, Estado[]> Siguientes = new()
+    {
+        [Estado.EnCola] = [Estado.EsperandoTests, Estado.Construyendo, Estado.Cancelado, Estado.Fallido],
+        [Estado.EsperandoTests] = [Estado.Construyendo, Estado.Cancelado, Estado.Fallido],
+        [Estado.Construyendo] = [Estado.Migrando, Estado.Arrancando, Estado.Fallido],
+        [Estado.Migrando] = [Estado.Arrancando, Estado.Fallido],
+        [Estado.Arrancando] = [Estado.Verificando, Estado.Fallido],
+        [Estado.Verificando] = [Estado.CambiandoTrafico, Estado.Fallido],
+        [Estado.CambiandoTrafico] = [Estado.Drenando, Estado.Fallido],
+        // Fallido solo si no se ha podido ni guardar que empezaba el drenaje.
+        [Estado.Drenando] = [Estado.Revirtiendo, Estado.Completado, Estado.Fallido],
+        // Completado si no se ha podido volver atrás: la nueva sigue en producción.
+        [Estado.Revirtiendo] = [Estado.Revertido, Estado.Completado]
+    };
 
     private Despliegue() { }
 
@@ -56,7 +69,7 @@ public class Despliegue
 
     public bool HaTerminado => EsFinal(Estado);
 
-    /// <summary>Recupera uno guardado.</summary>
+    /// <summary>Recupera uno guardado tal como esté: el historial se tiene que poder leer aunque hoy ya no se pudiera llegar a ese estado.</summary>
     public static Despliegue Restaurar(string id, string aplicacion, CommitSha sha, Origen origen, Estado estado, Color? color, string? motivo, DateTime creado, DateTime? terminado) => new()
     {
         Id = id, Aplicacion = aplicacion, Sha = sha, Origen = origen, Estado = estado, Color = color, Motivo = motivo, Creado = creado, Terminado = terminado
@@ -64,17 +77,38 @@ public class Despliegue
 
     public void Avanzar(Estado siguiente, Color? color = null)
     {
-        var (desde, hasta) = (Array.IndexOf(Orden, Estado), Array.IndexOf(Orden, siguiente));
-        var permitido = siguiente == Estado.Revirtiendo ? Estado == Estado.Drenando : desde >= 0 && hasta > desde;
-        if (!permitido) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
+        if (EsFinal(siguiente) || !PuedePasarA(siguiente)) throw new DominioException($"Un despliegue {Estado} no puede pasar a {siguiente}.");
+        if (TieneContenedor(siguiente) && (color ?? Color) is null) throw new DominioException($"Un despliegue no puede pasar a {siguiente} sin color.");
         (Estado, Color) = (siguiente, color ?? Color);
     }
 
     public void Terminar(Estado final, string? motivo, DateTime ahoraUtc)
     {
-        if (HaTerminado || !EsFinal(final) || (final == Estado.Revertido && Estado != Estado.Revirtiendo)) throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
+        if (!EsFinal(final) || !PuedePasarA(final)) throw new DominioException($"Un despliegue {Estado} no puede terminar como {final}.");
         (Estado, Motivo, Terminado) = (final, motivo, ahoraUtc);
     }
 
+    /// <summary>
+    /// Cierra uno que se quedó a medias al caerse el servicio. Puede estar en cualquier punto, así que el final no sale de la tabla,
+    /// sino de lo que se decidió antes de la caída y de quién atiende ahora.
+    /// </summary>
+    /// <param name="enProduccion">Su versión es la que recibe el tráfico.</param>
+    public void CerrarInterrumpido(bool enProduccion, string motivo, DateTime ahoraUtc)
+    {
+        if (HaTerminado) throw new DominioException($"Un despliegue {Estado} no se puede cerrar como interrumpido.");
+        var final = Estado switch
+        {
+            Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo when enProduccion => Estado.Completado,
+            Estado.Revirtiendo => Estado.Revertido,
+            _ => Estado.Cancelado
+        };
+        (Estado, Motivo, Terminado) = (final, motivo, ahoraUtc);
+    }
+
+    private bool PuedePasarA(Estado siguiente) => Siguientes.TryGetValue(Estado, out var admitidos) && admitidos.Contains(siguiente);
+
     private static bool EsFinal(Estado estado) => estado is Estado.Completado or Estado.Fallido or Estado.Cancelado or Estado.Revertido;
+
+    private static bool TieneContenedor(Estado estado) =>
+        estado is Estado.Arrancando or Estado.Verificando or Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo;
 }

@@ -43,6 +43,20 @@ public sealed class RegistroFicherosTests : IDisposable
         Assert.Equal(4 * 2, Directory.GetFiles(Path.Combine(_carpeta, "despliegues")).Length); // Sin logs huérfanos.
     }
 
+    [Theory]
+    [InlineData(6, "null", "null", Estado.Drenando)] // En producción, pero sin color.
+    [InlineData(7, "null", "null", Estado.Completado)] // Terminado sin fecha.
+    [InlineData(9, "2", "\"2026-01-01T00:01:00Z\"", Estado.Cancelado)] // Cancelado después de arrancar: así acaba uno interrumpido.
+    public void Lee_lo_guardado_aunque_su_historia_no_encaje(int estado, string color, string terminado, Estado esperado)
+    {
+        const string id = "20260101000000000-abcdef";
+        File.WriteAllText(
+            Path.Combine(_carpeta, "despliegues", id + ".json"),
+            $$"""{"Id":"{{id}}","Aplicacion":"a","Sha":"{{new string('a', 40)}}","Origen":1,"Estado":{{estado}},"Color":{{color}},"Motivo":null,"Creado":"2026-01-01T00:00:00Z","Terminado":{{terminado}}}""");
+        Assert.Equal(esperado, _registro.Obtener(id)!.Estado);
+        Assert.Equal(id, Assert.Single(_registro.Listar("a", 50)).Id);
+    }
+
     [Fact]
     public void Recorta_la_salida_de_los_programas_pero_no_lo_que_anota_el_servicio()
     {

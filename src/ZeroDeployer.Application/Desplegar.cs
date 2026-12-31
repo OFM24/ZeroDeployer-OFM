@@ -187,11 +187,10 @@ public class Desplegar(IGit git, ITests tests, IEstadoCommit estadoCommit, IVari
         var shaActivo = activo is { } c ? (await contenedores.BuscarAsync(app, c, ct))?.Sha : null;
         foreach (var despliegue in interrumpidos)
         {
-            var enProduccion = despliegue.Color == activo && despliegue.Sha == shaActivo && despliegue.Estado is Estado.CambiandoTrafico or Estado.Drenando or Estado.Revirtiendo;
-            var final = enProduccion ? Estado.Completado : despliegue.Estado == Estado.Revirtiendo ? Estado.Revertido : Estado.Cancelado;
-            despliegue.Terminar(final, "El servicio se reinició durante el despliegue.", reloj.GetUtcNow().UtcDateTime);
+            var enProduccion = despliegue.Color == activo && despliegue.Sha == shaActivo;
+            despliegue.CerrarInterrumpido(enProduccion, "El servicio se reinició durante el despliegue.", reloj.GetUtcNow().UtcDateTime);
             registro.Guardar(despliegue);
-            if (final != Estado.Cancelado) await ComunicarAsync(app, despliegue, ct);
+            if (despliegue.Estado != Estado.Cancelado) await ComunicarAsync(app, despliegue, ct);
         }
         return interrumpidos.LastOrDefault(d => d.Estado == Estado.Cancelado) is { } ultimo && ultimo == interrumpidos[^1] ? ultimo : null;
     }
