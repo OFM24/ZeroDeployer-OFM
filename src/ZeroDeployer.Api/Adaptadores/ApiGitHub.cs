@@ -7,7 +7,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Api.Adaptadores;
 
-/// <summary>Lee los resultados de GitHub Actions y escribe el estado de los commits. El token necesita Actions: read y Commit statuses: write.</summary>
+/// <summary>
+/// Lee los resultados de GitHub Actions y escribe el estado de los commits. El token necesita Actions: read y Commit
+/// statuses: write.
+/// </summary>
 public class ApiGitHub(HttpClient http, ILogger<ApiGitHub> log) : ITests, IEstadoCommit
 {
     private const int MaximoDescripcion = 140; // El de GitHub.

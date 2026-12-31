@@ -40,7 +40,10 @@ public class FaseDescarte(IGit git, ITests tests, IContenedores contenedores, Ti
                 var punta = await git.PuntaAsync(app, ct);
                 if (punta != curso.Sha) return LaRamaYaEstaEn(punta);
             }
-            catch (OperacionException) when (!ct.IsCancellationRequested) { } // Un corte pasajero: se vuelve a mirar en la siguiente vuelta.
+            catch (OperacionException) when (!ct.IsCancellationRequested)
+            {
+                // Un corte pasajero: se vuelve a mirar en la siguiente vuelta.
+            }
         }
     }
 

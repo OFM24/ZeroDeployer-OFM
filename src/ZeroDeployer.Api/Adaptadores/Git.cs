@@ -67,7 +67,10 @@ public class Git : IGit
         public void Dispose()
         {
             try { Directory.Delete(directorio, recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // Es un directorio temporal: no merece hacer fallar el despliegue.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Es un directorio temporal: no merece hacer fallar el despliegue.
+            }
         }
     }
 }

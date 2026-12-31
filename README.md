@@ -131,10 +131,12 @@ En `127.0.0.1:9000`, con `Authorization: Bearer <TOKEN_API>`. El proxy solo publ
 
 | Proyecto | Contenido | Depende de |
 | --- | --- | --- |
-| `ZeroDeployer.Domain` | `Aplicacion`, `CommitSha` y `Despliegue` con sus estados | Nada |
-| `ZeroDeployer.Application` | `SolicitarDespliegue`, `ConsultarAplicaciones`, `Cola`, `Desplegar` y los puertos | `Domain` |
+| `ZeroDeployer.Domain` | `Aplicacion`, `CommitSha` y `Despliegue` con sus estados. Si existe uno, es válido | Nada |
+| `ZeroDeployer.Application` | Los casos de uso (`SolicitarDespliegue`, `Desplegar` y sus fases, `Recuperar`, `Vigilar` y las consultas), `Cola` y los puertos | `Domain` |
 | `ZeroDeployer.Api` | Entrada web, panel y adaptadores: webhook de GitHub, git, Docker, Caddy, sonda, avisos y ficheros | Todos |
 
+- **Los endpoints y los servicios de fondo solo hablan con los casos de uso.** `Composicion` decide qué adaptador hay detrás de cada puerto, y un test lo vigila.
+- **Los tipos del panel (`web/src/tipos.ts`) se escriben a mano**, y un test falla si dejan de coincidir con lo que responde la API (`Respuestas.cs`).
 - **El proxy es un contenedor aparte.** Reiniciar o actualizar el deployer no corta el tráfico.
 - **El destino del tráfico es un fichero que Caddy lee en cada petición**, en el volumen que comparte con el deployer. Es la única fuente de verdad sobre qué color está activo.
 - **Caddy solo se recarga al crear una aplicación o cambiar sus dominios.** En ese instante puede cortarse alguna conexión nueva, también de otras aplicaciones.

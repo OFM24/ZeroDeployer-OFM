@@ -3,7 +3,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Application;
 
-/// <summary>Comprueba la versión que atiende el tráfico y avisa cuando cae y cuando vuelve. No toca nada: de reiniciarla ya se ocupa Docker.</summary>
+/// <summary>
+/// Comprueba la versión que atiende el tráfico y avisa cuando cae y cuando vuelve. No toca nada: de reiniciarla ya se ocupa
+/// Docker.
+/// </summary>
 public class Vigilar(IProxy proxy, ISondaSalud sonda, IAvisos avisos)
 {
     // Con uno solo, un cambio de color justo durante la comprobación parecería una caída.

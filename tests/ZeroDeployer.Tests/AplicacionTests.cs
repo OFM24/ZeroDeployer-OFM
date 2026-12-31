@@ -116,7 +116,8 @@ public class AplicacionTests
     public void Solo_se_consigue_una_comprobada()
     {
         Assert.Empty(typeof(Aplicacion).GetConstructors());
-        Assert.All(typeof(Aplicacion).GetProperties(), p => Assert.NotEqual(true, p.SetMethod?.IsPublic)); // Tampoco cambiando una con "with".
+        // Tampoco cambiando una con "with".
+        Assert.All(typeof(Aplicacion).GetProperties(), p => Assert.NotEqual(true, p.SetMethod?.IsPublic));
         Assert.Throws<DominioException>(() => Ejemplos.Tienda.Crear().ConVariables(new Dictionary<string, string> { ["LD_PRELOAD"] = "x" }));
     }
 

@@ -5,7 +5,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Api.Adaptadores;
 
-/// <summary>Lee la configuración de AppConfig-OFM como variables de entorno. Los flags no: cambian sin desplegar, así que cada aplicación los lee por su cuenta.</summary>
+/// <summary>
+/// Lee la configuración de AppConfig-OFM como variables de entorno. Los flags no: cambian sin desplegar, así que cada
+/// aplicación los lee por su cuenta.
+/// </summary>
 public class AppConfig(HttpClient http) : IVariables
 {
     public async Task<IReadOnlyDictionary<string, string>> ObtenerAsync(Aplicacion app, CancellationToken ct)

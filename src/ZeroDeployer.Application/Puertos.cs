@@ -32,7 +32,8 @@ public sealed record ResultadoTests(EstadoTests Estado, string Detalle = "");
 
 public interface ITests
 {
-    /// <exception cref="OperacionException">No hay permiso o el repositorio no existe. Un fallo pasajero no la lanza: cuenta como en marcha.</exception>
+    /// <exception cref="OperacionException">No hay permiso o el repositorio no existe. Un fallo pasajero no la lanza: cuenta
+    /// como en marcha.</exception>
     Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct);
 }
 

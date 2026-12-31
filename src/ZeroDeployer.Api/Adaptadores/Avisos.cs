@@ -21,8 +21,13 @@ public class Avisos(HttpClient http, IOptions<Opciones> opciones, ILogger<Avisos
             string.Join('\n', new[] { titular, d.Motivo, $"Id: {d.Id}" }.OfType<string>()));
     }
 
-    public Task AvisarSaludAsync(Aplicacion app, string? fallo) => DifundirAsync(new { Aplicacion = app.Nombre, Estado = fallo is null ? "Recuperada" : "Caida", Motivo = fallo },
-        fallo is null ? $"✅ {app.Nombre}: vuelve a responder." : $"🔥 {app.Nombre}: la versión en producción no está sana.\n{fallo}");
+    public Task AvisarSaludAsync(Aplicacion app, string? fallo)
+    {
+        var (estado, texto) = fallo is null
+            ? ("Recuperada", $"✅ {app.Nombre}: vuelve a responder.")
+            : ("Caida", $"🔥 {app.Nombre}: la versión en producción no está sana.\n{fallo}");
+        return DifundirAsync(new { Aplicacion = app.Nombre, Estado = estado, Motivo = fallo }, texto);
+    }
 
     private async Task DifundirAsync(object datos, string texto)
     {

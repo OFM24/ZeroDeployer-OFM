@@ -145,7 +145,12 @@ public class DesplegarTests
     public async Task Si_no_se_puede_volver_atras_conserva_las_dos_y_avisa(string problema)
     {
         if (problema == "proxy caído") _servidor.AntesDeCambiar = () => { if (_servidor.Activo == Color.Green) throw new OperacionException(problema); };
-        var d = await DesplegarUnaQueEnfermaAsync(c => _servidor.Activo != Color.Green ? null : c == Color.Green ? "HTTP 500" : problema == "anterior enferma" ? problema : null);
+        var d = await DesplegarUnaQueEnfermaAsync(c =>
+        {
+            if (_servidor.Activo != Color.Green) return null;
+            if (c == Color.Green) return "HTTP 500";
+            return problema == "anterior enferma" ? problema : null;
+        });
         Assert.Equal(Estado.Completado, d.Estado);
         Assert.Contains(problema, d.Motivo);
         Assert.Equal(Color.Green, _servidor.Activo);

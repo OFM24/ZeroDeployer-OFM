@@ -15,7 +15,10 @@ public enum Estado
     Cancelado = 9,
     /// <summary>Falló con tráfico real: la anterior vuelve a atender.</summary>
     Revertido = 10,
-    /// <summary>Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un reinicio.</summary>
+    /// <summary>
+    /// Decidido, pero sin acabar. Se guarda antes de tocar la ruta, para no volver a desplegar el commit malo tras un
+    /// reinicio.
+    /// </summary>
     Revirtiendo = 11,
     /// <summary>Antes de construir. Su número no sigue el orden porque los guardados ya usan los demás.</summary>
     EsperandoTests = 12,
@@ -35,7 +38,8 @@ public class Despliegue
 {
     public Despliegue(string aplicacion, CommitSha sha, Origen origen, DateTime ahoraUtc)
     {
-        (Id, Aplicacion, Sha, Origen, Creado) = ($"{ahoraUtc:yyyyMMddHHmmssfff}-{Guid.NewGuid().ToString("N")[..6]}", aplicacion, sha, origen, ahoraUtc);
+        Id = $"{ahoraUtc:yyyyMMddHHmmssfff}-{Guid.NewGuid().ToString("N")[..6]}";
+        (Aplicacion, Sha, Origen, Creado) = (aplicacion, sha, origen, ahoraUtc);
     }
 
     /// <summary>A qué se puede pasar desde cada estado, finales incluidos. Los finales no están: de ellos no se sale.</summary>
@@ -69,7 +73,10 @@ public class Despliegue
 
     public bool HaTerminado => EsFinal(Estado);
 
-    /// <summary>Recupera uno guardado tal como esté: el historial se tiene que poder leer aunque hoy ya no se pudiera llegar a ese estado.</summary>
+    /// <summary>
+    /// Recupera uno guardado tal como esté: el historial se tiene que poder leer aunque hoy ya no se pudiera llegar a ese
+    /// estado.
+    /// </summary>
     public static Despliegue Restaurar(string id, string aplicacion, CommitSha sha, Origen origen, Estado estado, Color? color, string? motivo, DateTime creado, DateTime? terminado) => new()
     {
         Id = id, Aplicacion = aplicacion, Sha = sha, Origen = origen, Estado = estado, Color = color, Motivo = motivo, Creado = creado, Terminado = terminado

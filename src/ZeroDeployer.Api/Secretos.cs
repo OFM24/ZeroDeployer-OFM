@@ -3,7 +3,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Api;
 
-/// <summary>Sustituye ${NOMBRE} por la variable de entorno del deployer, para que aplicaciones.json no lleve secretos. $${ se queda en ${.</summary>
+/// <summary>
+/// Sustituye ${NOMBRE} por la variable de entorno del deployer, para que aplicaciones.json no lleve secretos. $${ se queda
+/// en ${.
+/// </summary>
 public static partial class Secretos
 {
     public static void Resolver(IConfigurationManager configuracion, string seccion, Func<string, string?> leer)

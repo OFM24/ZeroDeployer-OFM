@@ -2,7 +2,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Api;
 
-/// <summary>Una aplicación tal como se escribe en aplicaciones.json, sin comprobar. Sus nombres y sus valores por defecto son el formato del fichero.</summary>
+/// <summary>
+/// Una aplicación tal como se escribe en aplicaciones.json, sin comprobar. Sus nombres y sus valores por defecto son el
+/// formato del fichero.
+/// </summary>
 public sealed record OpcionesAplicacion
 {
     public string Nombre { get; init; } = "";

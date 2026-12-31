@@ -4,7 +4,9 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Tests;
 
-/// <summary>El log entero de cada desenlace. El panel saca de él las fases y sus tiempos: ni el orden ni los textos son un detalle.</summary>
+/// <summary>
+/// El log entero de cada desenlace. El panel saca de él las fases y sus tiempos: ni el orden ni los textos son un detalle.
+/// </summary>
 public class LogDelDespliegueTests
 {
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40));

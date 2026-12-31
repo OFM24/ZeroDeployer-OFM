@@ -2,7 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace ZeroDeployer.Domain;
 
-/// <summary>Identificador completo de un commit. Si existe uno, es válido: se puede usar sin más comprobaciones en una orden de git o en el nombre de una imagen.</summary>
+/// <summary>
+/// Identificador completo de un commit. Si existe uno, es válido: se puede usar sin más comprobaciones en una orden de git o
+/// en el nombre de una imagen.
+/// </summary>
 public sealed partial record CommitSha
 {
     public string Valor { get; }

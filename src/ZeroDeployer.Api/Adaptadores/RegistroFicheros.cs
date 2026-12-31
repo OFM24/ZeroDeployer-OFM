@@ -6,7 +6,10 @@ using ZeroDeployer.Domain;
 
 namespace ZeroDeployer.Api.Adaptadores;
 
-/// <summary>Un JSON y un log por despliegue. Mantiene abierto un fichero de bloqueo: dos procesos sobre los mismos datos desplegarían a la vez.</summary>
+/// <summary>
+/// Un JSON y un log por despliegue. Mantiene abierto un fichero de bloqueo: dos procesos sobre los mismos datos desplegarían
+/// a la vez.
+/// </summary>
 public sealed partial class RegistroFicheros : IRegistro, IDisposable
 {
     private const int MaximoLinea = 4_000;

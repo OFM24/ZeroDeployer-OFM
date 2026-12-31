@@ -9,8 +9,8 @@ namespace ZeroDeployer.Api.Adaptadores;
 
 /// <summary>
 /// Cambia el tráfico sin recargar Caddy: cada ruta lee su destino de un fichero compartido en cada petición. Una recarga corta
-/// las conexiones nuevas que llegan en ese instante, así que solo se usa para crear una ruta o cambiar sus dominios. La API va por un socket Unix y no por la red, porque las aplicaciones
-/// desplegadas comparten red con el proxy y podrían reconfigurarlo.
+/// las conexiones nuevas que llegan en ese instante, así que solo se usa para crear una ruta o cambiar sus dominios. La API
+/// va por un socket Unix y no por la red, porque las aplicaciones desplegadas comparten red con el proxy y podrían reconfigurarlo.
 /// </summary>
 public sealed class Caddy : IProxy, IDisposable
 {
