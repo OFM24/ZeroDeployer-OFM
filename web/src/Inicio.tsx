@@ -7,7 +7,9 @@ import { corto, enCurso, resumen } from './textos';
 import type { Aplicacion, Despliegue } from './tipos';
 
 export function Inicio() {
-  const lista = useDespliegues(), apps = useAplicaciones(lista), titular = apps && lista && resumen(apps, lista);
+  const lista = useDespliegues();
+  const apps = useAplicaciones(lista);
+  const titular = apps && lista && resumen(apps, lista);
   useTitulo(titular);
   if (!apps || !lista) return <Cargando />;
   return <main className="entra">
@@ -17,15 +19,23 @@ export function Inicio() {
   </main>;
 }
 
+const Ultimo = ({ d }: { d: Despliegue }) => <>
+  <EstadoDe d={d} />
+  <Link to={'/despliegue/' + d.id}>{corto(d.sha)}</Link>
+  <span className="suave"><Momento fecha={d.creado} /></span>
+</>;
+
 function Tarjeta({ app: a, lista }: { app: Aplicacion; lista: readonly Despliegue[] }) {
-  const desplegar = useDesplegar(), marcha = enCurso(lista, a.nombre), d = marcha ?? a.ultimo;
+  const desplegar = useDesplegar();
+  const marcha = enCurso(lista, a.nombre);
+  const d = marcha ?? a.ultimo;
   return <article className="panel bloque">
     <div className="fila"><h2 className="crece"><Link to={'/app/' + encodeURIComponent(a.nombre)}>{a.nombre}</Link></h2><Salud app={a} /></div>
     <p className="fila suave"><Direcciones app={a} /></p>
     <Problema app={a} /><Colores app={a} />
     {marcha && <div className="bloque"><Pasos d={marcha} app={a} breves /></div>}
     <div className="fila">
-      <span className="crece fila">{d ? <><EstadoDe d={d} /><Link to={'/despliegue/' + d.id}>{corto(d.sha)}</Link><span className="suave"><Momento fecha={d.creado} /></span></> : <span className="suave">Todavía no hay despliegues.</span>}</span>
+      <span className="crece fila">{d ? <Ultimo d={d} /> : <span className="suave">Todavía no hay despliegues.</span>}</span>
       <Boton variante="principal" onClick={() => desplegar(a, lista)}>Desplegar</Boton>
     </div>
   </article>;

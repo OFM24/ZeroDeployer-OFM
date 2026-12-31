@@ -19,7 +19,8 @@ const app: Aplicacion = { nombre: 'demo', repositorio: 'ofm/demo', rama: 'main',
   activo: 'Blue', colores: [{ color: 'Blue', sha: SHA, enMarcha: true }, { color: 'Green', sha: null, enMarcha: false }], fallo: null, error: null, ultimo: null };
 
 test('el log se añade sin tocar lo anterior y da las fases', () => {
-  const uno = anadir(VACIO, '10:00:00 == EnCola\n10:00:02 == Construyendo\nPaso 1\n'), dos = anadir(uno, 'Paso 2\n10:00:30 == Fallido: roto\n12:00:00 == Otra cosa\n');
+  const uno = anadir(VACIO, '10:00:00 == EnCola\n10:00:02 == Construyendo\nPaso 1\n');
+  const dos = anadir(uno, 'Paso 2\n10:00:30 == Fallido: roto\n12:00:00 == Otra cosa\n');
   expect(uno.fases).toEqual([{ estado: 'EnCola', segundo: 36000 }, { estado: 'Construyendo', segundo: 36002 }]);
   expect(dos.trozos.slice(0, 3)).toEqual(uno.trozos);
   expect(dos.trozos.slice(3)).toEqual([{ texto: 'Paso 2\n' }, { texto: '10:00:30 == Fallido: roto\n', fase: 'Fallido' }, { texto: '12:00:00 == Otra cosa\n' }]);
@@ -38,7 +39,8 @@ test('los pasos: los que no usa no salen, y duran lo que dice el log aunque pase
 });
 
 test('el resumen, lo que está en curso y el SHA', () => {
-  const cola = despliegue({ id: '3', estado: 'EnCola', terminado: null }), marcha = despliegue({ id: '2', estado: 'Construyendo', terminado: null });
+  const cola = despliegue({ id: '3', estado: 'EnCola', terminado: null });
+  const marcha = despliegue({ id: '2', estado: 'Construyendo', terminado: null });
   expect(enCurso([cola, marcha], 'demo')).toBe(marcha);
   expect(enCurso([cola], 'demo')).toBe(cola);
   expect(resumen([app], [])).toBe('Todo responde');
@@ -49,7 +51,9 @@ test('el resumen, lo que está en curso y el SHA', () => {
 });
 
 test('el log sigue el final salvo que hayas subido a leer', () => {
-  const uno = anadir(VACIO, 'una\n'), { container, rerender } = render(<Log id="1" registro={uno} />), caja = container.querySelector('pre')!;
+  const uno = anadir(VACIO, 'una\n');
+  const { container, rerender } = render(<Log id="1" registro={uno} />);
+  const caja = container.querySelector('pre')!;
   Object.defineProperties(caja, { scrollHeight: { configurable: true, value: 1000 }, clientHeight: { configurable: true, value: 100 } });
   const dos = anadir(uno, 'dos\n');
   rerender(<Log id="1" registro={dos} />);
@@ -67,7 +71,8 @@ let respuestas: Record<string, (ruta: URL) => Response>;
 const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json' } });
 const servidor = vi.fn(async (ruta: string, opciones: RequestInit) => {
   const url = new URL(ruta, 'http://x');
-  return new Headers(opciones.headers).get('Authorization') === 'Bearer bueno' ? respuestas[`${opciones.method} ${url.pathname}`]?.(url) ?? json({}, 404) : json({ detail: 'Falta el token o no es válido.' }, 401);
+  if (new Headers(opciones.headers).get('Authorization') !== 'Bearer bueno') return json({ detail: 'Falta el token o no es válido.' }, 401);
+  return respuestas[`${opciones.method} ${url.pathname}`]?.(url) ?? json({}, 404);
 });
 beforeEach(() => {
   vi.stubGlobal('fetch', servidor);
@@ -95,12 +100,14 @@ test('entra con el token, y si caduca vuelve a pedirlo', async () => {
 });
 
 test('pide solo lo nuevo del log, y avisa si se corta sin perder lo leído', async () => {
-  let log = '10:00:00 == Construyendo\nñ\n', d = despliegue({ estado: 'Construyendo', terminado: null });
+  let log = '10:00:00 == Construyendo\nñ\n';
+  let d = despliegue({ estado: 'Construyendo', terminado: null });
   respuestas['GET /api/despliegues/1'] = () => json(d);
   respuestas['GET /api/despliegues/1/log'] = url => new Response(log.slice(Number(url.searchParams.get('desde'))), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   await entrar('bueno');
   abrir('/despliegue/1');
-  const caja = await screen.findByLabelText('Log del despliegue'), leido = log.length;
+  const caja = await screen.findByLabelText('Log del despliegue');
+  const leido = log.length;
   log += '10:00:07 == Completado\n';
   d = despliegue();
   await act(() => cliente.refetchQueries({ queryKey: ['despliegue'] }));

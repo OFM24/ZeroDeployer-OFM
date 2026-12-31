@@ -9,22 +9,43 @@ const oyentes = new Set<() => void>();
 
 function cambiar(nueva: Sesion) {
   sesion = nueva;
-  if (nueva.token) sessionStorage.setItem('token', nueva.token); else sessionStorage.removeItem('token');
+  if (nueva.token) sessionStorage.setItem('token', nueva.token);
+  else sessionStorage.removeItem('token');
   oyentes.forEach(o => o());
 }
 
-export const alCambiarSesion = (oyente: () => void) => { oyentes.add(oyente); return () => { oyentes.delete(oyente); }; };
+export function alCambiarSesion(oyente: () => void) {
+  oyentes.add(oyente);
+  return () => {
+    oyentes.delete(oyente);
+  };
+}
 export const useSesion = () => useSyncExternalStore(alCambiarSesion, () => sesion);
 export const salir = (motivo = '') => cambiar({ token: null, motivo });
 
 async function pedirCon<T>(token: string, metodo: Metodo, ruta: string, señal?: AbortSignal) {
-  try { return await crearApi({ cabeceras: () => ({ Authorization: 'Bearer ' + token }), sinConexion: 'Sin conexión con ZeroDeployer. Reintentando…' })<T>(metodo, ruta, undefined, señal); }
-  catch (error) { throw error instanceof ErrorApi && error.message === `Error ${error.estado}.` ? new ErrorApi(error.estado, `ZeroDeployer ha respondido ${error.estado}.`) : error; }
+  const api = crearApi({
+    cabeceras: () => ({ Authorization: 'Bearer ' + token }),
+    sinConexion: 'Sin conexión con ZeroDeployer. Reintentando…'
+  });
+  try {
+    return await api<T>(metodo, ruta, undefined, señal);
+  } catch (error) {
+    // Es el mensaje de cuando la respuesta no trae ninguno.
+    if (error instanceof ErrorApi && error.message === `Error ${error.estado}.`)
+      throw new ErrorApi(error.estado, `ZeroDeployer ha respondido ${error.estado}.`);
+    throw error;
+  }
 }
 
 export async function entrar(token: string) {
-  try { await pedirCon(token, 'GET', '/despliegues'); }
-  catch (error) { throw error instanceof ErrorApi && error.estado === 401 ? new Error('El token no es válido.') : error instanceof ErrorApi && error.estado === 0 ? new Error('No se ha podido conectar.') : error; }
+  try {
+    await pedirCon(token, 'GET', '/despliegues');
+  } catch (error) {
+    if (error instanceof ErrorApi && error.estado === 401) throw new Error('El token no es válido.');
+    if (error instanceof ErrorApi && error.estado === 0) throw new Error('No se ha podido conectar.');
+    throw error;
+  }
   cambiar({ token, motivo: '' });
 }
 

@@ -5,11 +5,14 @@ import { Link, useParams } from 'react-router';
 import { consultaDetalle, noExiste, useAplicaciones } from './consultas';
 import { Cargando, Commit, EstadoDe, Momento, Nota, Pasos, Vacio, useTitulo } from './piezas';
 import type { Registro } from './registro';
-import { ESTADOS, corto, haFallado, tardo } from './textos';
+import { ESTADOS, corto, esFallo, haFallado, tardo } from './textos';
 
 export function PaginaDespliegue() {
-  const { id = '' } = useParams(), { data, error } = useQuery(consultaDetalle(id)), d = data?.d;
-  const apps = useAplicaciones(d && [d]), app = apps?.find(a => a.nombre === d?.aplicacion);
+  const { id = '' } = useParams();
+  const { data, error } = useQuery(consultaDetalle(id));
+  const d = data?.d;
+  const apps = useAplicaciones(d && [d]);
+  const app = apps?.find(a => a.nombre === d?.aplicacion);
   useTitulo(d && `${ESTADOS[d.estado]}: ${d.aplicacion} ${corto(d.sha)}`);
   if (noExiste(error)) return <main><Vacio><p>Ese despliegue no existe o ya no se conserva.</p><Link to="/">Ver las aplicaciones</Link></Vacio></main>;
   if (!data || !d) return <Cargando />;
@@ -25,13 +28,20 @@ export function PaginaDespliegue() {
 }
 
 export function Log({ id, registro: { trozos } }: { id: string; registro: Registro }) {
-  const caja = useRef<HTMLPreElement>(null), abajo = useRef(true), [copiado, setCopiado] = useState('');
+  const caja = useRef<HTMLPreElement>(null);
+  const abajo = useRef(true);
+  const [copiado, setCopiado] = useState('');
   const texto = () => trozos.map(t => t.texto).join('');
   // Sigue el final, pero si has subido a leer algo no te mueve.
   useLayoutEffect(() => { if (abajo.current && caja.current) caja.current.scrollTop = caja.current.scrollHeight; }, [trozos]);
   useEffect(() => { if (!copiado) return; const reloj = setTimeout(() => setCopiado(''), 2000); return () => clearTimeout(reloj); }, [copiado]);
   async function copiar() {
-    try { await navigator.clipboard.writeText(texto()); setCopiado('Copiado'); } catch { setCopiado('No se ha podido copiar'); }
+    try {
+      await navigator.clipboard.writeText(texto());
+      setCopiado('Copiado');
+    } catch {
+      setCopiado('No se ha podido copiar');
+    }
   }
   function descargar() {
     const url = URL.createObjectURL(new Blob([texto()], { type: 'text/plain' }));
@@ -41,7 +51,7 @@ export function Log({ id, registro: { trozos } }: { id: string; registro: Regist
   return <section className="bloque">
     <div className="fila"><h2 className="crece">Log</h2><span className="suave">Horas en UTC</span><Boton onClick={copiar}><Icono nombre="copiar" />{copiado || 'Copiar'}</Boton><Boton onClick={descargar}><Icono nombre="descargar" />Descargar</Boton></div>
     <pre ref={caja} className="log" tabIndex={0} aria-label="Log del despliegue" onScroll={({ currentTarget: c }) => { abajo.current = c.scrollHeight - c.scrollTop - c.clientHeight < 40; }}>
-      {trozos.map((t, i) => t.fase ? <b key={i} className={t.fase === 'Fallido' || t.fase === 'Revertido' ? 'mal' : undefined}>{t.texto}</b> : t.texto)}
+      {trozos.map(({ texto, fase }, i) => fase ? <b key={i} className={esFallo(fase) ? 'mal' : undefined}>{texto}</b> : texto)}
     </pre>
   </section>;
 }

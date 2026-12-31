@@ -6,17 +6,23 @@ export const ESTADOS: Record<Estado, string> = {
 };
 
 export const corto = (sha: string) => sha.slice(0, 8);
-export const duracion = (s: number) => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+export function duracion(s: number) {
+  if (s < 60) return `${Math.round(s)} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+}
 
 const relativo = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
 export function hace(fecha: string) {
   const s = (Date.parse(fecha) - Date.now()) / 1000;
   if (s > -45) return 'ahora mismo';
-  const [n, unidad] = s > -3600 ? [s / 60, 'minute'] as const : s > -86400 ? [s / 3600, 'hour'] as const : [s / 86400, 'day'] as const;
-  return relativo.format(Math.round(n), unidad);
+  if (s > -3600) return relativo.format(Math.round(s / 60), 'minute');
+  if (s > -86400) return relativo.format(Math.round(s / 3600), 'hour');
+  return relativo.format(Math.round(s / 86400), 'day');
 }
 
-export const haFallado = (d: Despliegue) => d.estado === 'Fallido' || d.estado === 'Revertido';
+export const esFallo = (estado: Estado) => estado === 'Fallido' || estado === 'Revertido';
+export const haFallado = (d: Despliegue) => esFallo(d.estado);
 export const tardo = (d: Despliegue) => d.terminado ? duracion((Date.parse(d.terminado) - Date.parse(d.creado)) / 1000) : '';
 
 /** El despliegue sin terminar de una aplicación. Si hay uno en marcha y otro en cola, el que está en marcha. */
@@ -27,9 +33,13 @@ export const enCurso = (lista: readonly Despliegue[], app: string) => {
 
 export function resumen(apps: readonly Aplicacion[], lista: readonly Despliegue[]) {
   const n = (x: number, uno: string, varios: string) => x === 1 ? `1 aplicación ${uno}` : `${x} aplicaciones ${varios}`;
-  const caidas = apps.filter(a => a.fallo).length, dudas = apps.filter(a => a.error).length, marcha = apps.filter(a => enCurso(lista, a.nombre)).length;
-  return caidas ? n(caidas, 'no responde', 'no responden') : dudas ? n(dudas, 'sin datos', 'sin datos') : marcha ? n(marcha, 'desplegándose', 'desplegándose')
-    : apps.some(a => a.activo) ? 'Todo responde' : 'Nada desplegado todavía';
+  const caidas = apps.filter(a => a.fallo).length;
+  if (caidas) return n(caidas, 'no responde', 'no responden');
+  const dudas = apps.filter(a => a.error).length;
+  if (dudas) return n(dudas, 'sin datos', 'sin datos');
+  const marcha = apps.filter(a => enCurso(lista, a.nombre)).length;
+  if (marcha) return n(marcha, 'desplegándose', 'desplegándose');
+  return apps.some(a => a.activo) ? 'Todo responde' : 'Nada desplegado todavía';
 }
 
 /** Un commit escrito a mano, ya limpio. */

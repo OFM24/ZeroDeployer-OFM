@@ -9,7 +9,10 @@ import { corto, enCurso } from './textos';
 const Dato = ({ nombre, children }: { nombre: string; children: ReactNode }) => <div><dt>{nombre}</dt><dd>{children}</dd></div>;
 
 export function PaginaApp() {
-  const { nombre = '' } = useParams(), lista = useDespliegues(nombre), apps = useAplicaciones(lista), desplegar = useDesplegar();
+  const { nombre = '' } = useParams();
+  const lista = useDespliegues(nombre);
+  const apps = useAplicaciones(lista);
+  const desplegar = useDesplegar();
   useTitulo(nombre);
   if (!apps || !lista) return <Cargando />;
   const a = apps.find(x => x.nombre === nombre);

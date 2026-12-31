@@ -7,7 +7,8 @@ import { useTitulo } from './piezas';
 import { entrar, salir, useSesion } from './sesion';
 
 export function Marco() {
-  const { token, motivo } = useSesion(), { pathname } = useLocation();
+  const { token, motivo } = useSesion();
+  const { pathname } = useLocation();
   useEffect(() => { scrollTo(0, 0); }, [pathname]); // Con llaves: en navegadores recientes devuelve una promesa.
   return token ? <Panel /> : <Entrada motivo={motivo} />;
 }
@@ -26,11 +27,20 @@ function Panel() {
 
 function Entrada({ motivo }: { motivo: string }) {
   useTitulo('Entrar');
+  async function enviar(datos: FormData) {
+    try {
+      await entrar(String(datos.get('token')).trim());
+    } catch (error) {
+      document.querySelector<HTMLInputElement>('[name=token]')?.select();
+      throw error;
+    }
+  }
+  const pie = (ocupado: boolean) => <>
+    <p>Es el TOKEN_API de tu .env. Se olvida al cerrar la pestaña.</p>
+    <Boton type="submit" variante="principal" disabled={ocupado}>Entrar</Boton>
+  </>;
   return <Acceso titulo="ZeroDeployer" lema="Despliega con cada push, sin cortar el servicio.">
-    <Formulario mensaje={motivo} enviar={async datos => {
-      try { await entrar(String(datos.get('token')).trim()); }
-      catch (error) { document.querySelector<HTMLInputElement>('[name=token]')?.select(); throw error; }
-    }} pie={ocupado => <><p>Es el TOKEN_API de tu .env. Se olvida al cerrar la pestaña.</p><Boton type="submit" variante="principal" disabled={ocupado}>Entrar</Boton></>}>
+    <Formulario mensaje={motivo} enviar={enviar} pie={pie}>
       <Campo texto="Token de la API"><input name="token" type="password" required autoFocus autoComplete="current-password" /></Campo>
     </Formulario>
   </Acceso>;
