@@ -36,6 +36,7 @@ public class ConsultarAplicacionesTests
 
     private sealed class ProxyCaido : IProxy
     {
+        public Task PrepararAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct) => throw new OperacionException("El proxy no responde.");
         public Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct) => throw new NotSupportedException();
     }

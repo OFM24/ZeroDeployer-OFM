@@ -30,15 +30,21 @@ servicios.AddSingleton<ApiGitHub>(s => new(new HttpClient { BaseAddress = new(s.
 servicios.AddSingleton<ITests>(s => s.GetRequiredService<ApiGitHub>()).AddSingleton<IEstadoCommit>(s => s.GetRequiredService<ApiGitHub>());
 servicios.AddSingleton<IVariables>(new AppConfig(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
 servicios.AddSingleton<IContenedores, Docker>();
-servicios.AddSingleton<Caddy>().AddSingleton<IProxy>(s => s.GetRequiredService<Caddy>());
+servicios.AddSingleton<IProxy, Caddy>();
 servicios.AddSingleton<ISondaSalud>(new SondaHttp(new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) }));
 servicios.AddSingleton<IAvisos>(s => new Avisos(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, s.GetRequiredService<IOptions<Opciones>>(), s.GetRequiredService<ILogger<Avisos>>()));
 servicios.AddSingleton<Cola>(s => new(aplicaciones, s.GetRequiredService<IRegistro>(), s.GetRequiredService<TimeProvider>()));
 servicios.AddSingleton<TurnosBuild>(s => new(s.GetRequiredService<IOptions<Opciones>>().Value.BuildsSimultaneos));
+servicios.AddSingleton<Seguimiento>();
+servicios.AddSingleton<FaseDescarte>();
+servicios.AddSingleton<FaseImagen>();
+servicios.AddSingleton<FaseProduccion>();
 servicios.AddSingleton<Desplegar>();
+servicios.AddSingleton<Recuperar>();
 servicios.AddSingleton<Vigilar>();
 servicios.AddSingleton<SolicitarDespliegue>();
 servicios.AddSingleton<ConsultarAplicaciones>();
+servicios.AddSingleton<ConsultarDespliegues>();
 servicios.AddSingleton(s => new WebhookGitHub(s.GetRequiredService<SolicitarDespliegue>(), s.GetRequiredService<IOptions<Opciones>>().Value.SecretoWebhook));
 servicios.AddHostedService<Trabajador>();
 servicios.ConfigureHttpJsonOptions(o =>
@@ -103,11 +109,11 @@ api.MapGet("/aplicaciones", async (ConsultarAplicaciones consultar, IOptions<Opc
     Direcciones = e.Aplicacion.Dominios.Select(d => (opciones.Value.Https ? "https://" : "http://") + d),
     e.Activo, Colores = e.Colores.Select(c => new { c.Color, c.Contenedor?.Sha, EnMarcha = c.Contenedor?.EnMarcha ?? false }), e.Fallo, e.Error, e.Ultimo
 }));
-api.MapGet("/despliegues", (string? aplicacion, IRegistro registro) => registro.Listar(aplicacion, 50));
-api.MapGet("/despliegues/{id}", (string id, IRegistro registro) => registro.Obtener(id) is { } d ? Results.Ok(d) : Results.NotFound());
+api.MapGet("/despliegues", (string? aplicacion, ConsultarDespliegues consultar) => consultar.Listar(aplicacion));
+api.MapGet("/despliegues/{id}", (string id, ConsultarDespliegues consultar) => consultar.Obtener(id) is { } d ? Results.Ok(d) : Results.NotFound());
 // Con desde (caracteres ya leídos) devuelve solo lo nuevo: el panel lo sigue en directo y puede ocupar varios megas.
-api.MapGet("/despliegues/{id}/log", (string id, int? desde, IRegistro registro) =>
-    registro.Obtener(id) is null ? Results.NotFound() : Results.Text(registro.LeerLog(id) is var log && desde is > 0 ? log[Math.Min(desde.Value, log.Length)..] : log));
+api.MapGet("/despliegues/{id}/log", (string id, int? desde, ConsultarDespliegues consultar) =>
+    consultar.LeerLog(id, desde ?? 0) is { } log ? Results.Text(log) : Results.NotFound());
 // Sin sha despliega la punta de la rama; con uno anterior, vuelve atrás.
 api.MapPost("/aplicaciones/{nombre}/desplegar", async (string nombre, string? sha, SolicitarDespliegue solicitar, CancellationToken ct) =>
 {

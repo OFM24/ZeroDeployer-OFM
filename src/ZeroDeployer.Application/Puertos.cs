@@ -81,6 +81,9 @@ public interface IContenedores
 
 public interface IProxy
 {
+    /// <summary>Lo deja listo para recibir rutas. Se puede repetir.</summary>
+    Task PrepararAsync(CancellationToken ct);
+
     /// <summary>Color que recibe el tráfico, o null si la aplicación aún no tiene ruta. Es la única fuente de verdad.</summary>
     Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct);
     Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct);

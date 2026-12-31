@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -9,7 +8,8 @@ public class DesplegarTests
     private static readonly CommitSha A = CommitSha.Crear(new('a', 40)), B = CommitSha.Crear(new('b', 40)), C = CommitSha.Crear(new('c', 40));
     private static readonly Aplicacion App = new Aplicacion { Nombre = "tienda", Repositorio = "ofm/tienda", Dominios = ["tienda.example.com"], DrenajeSegundos = 0, SaludIntervaloSegundos = 1, SaludTimeoutSegundos = 1 }.Validar();
     private readonly ServidorFalso _servidor = new();
-    private Desplegar Caso => new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
+    private Desplegar Caso => _servidor.CrearDesplegar();
+    private Recuperar Recuperar => _servidor.CrearRecuperar(App);
 
     private async Task<Despliegue> DesplegarAsync(CommitSha sha, Origen origen = Origen.Manual)
     {
@@ -163,7 +163,7 @@ public class DesplegarTests
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = activo;
 
-        Assert.Null(await Caso.RecuperarAsync(App, default));
+        Assert.Null(await Recuperar.EjecutarAsync(App, default));
         Assert.Equal(Estado.Revertido, d.Estado);
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
@@ -175,7 +175,7 @@ public class DesplegarTests
         await ConBlueEnProduccionAsync();
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Salud = c => c == Color.Blue ? "HTTP 500" : null;
-        await Caso.RecuperarAsync(App, default);
+        await Recuperar.EjecutarAsync(App, default);
         Assert.Equal(2, _servidor.Contenedores.Count);
     }
 
@@ -217,9 +217,25 @@ public class DesplegarTests
         _servidor.Guardar(d);
         _servidor.Contenedores[Color.Green] = new(B, true);
 
-        Assert.Same(d, await Caso.RecuperarAsync(App, default));
+        var repetido = await Recuperar.EjecutarAsync(App, default);
+        Assert.Equal(Estado.Cancelado, d.Estado);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
-        Assert.Empty(_servidor.SinTerminar());
+        Assert.Same(repetido, Assert.Single(_servidor.SinTerminar())); // Vuelve a la cola el mismo commit, y nada más.
+        Assert.Equal((B, Origen.Webhook, Estado.EnCola), (repetido!.Sha, repetido.Origen, repetido.Estado));
+    }
+
+    [Fact]
+    public async Task Al_reiniciar_solo_repite_el_ultimo_que_se_pidio()
+    {
+        await ConBlueEnProduccionAsync();
+        var enMarcha = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow).LlevarA(Estado.Construyendo, Color.Green);
+        var enCola = new Despliegue(App.Nombre, C, Origen.Manual, DateTime.UtcNow.AddSeconds(1));
+        var deOtra = new Despliegue("otra", C, Origen.Manual, DateTime.UtcNow);
+        foreach (var d in new[] { enCola, enMarcha, deOtra }) _servidor.Guardar(d);
+
+        var repetido = await Recuperar.EjecutarAsync(App, default);
+        Assert.Equal((C, Origen.Manual), (repetido!.Sha, repetido.Origen));
+        Assert.Equal((Estado.Cancelado, Estado.Cancelado, Estado.EnCola), (enMarcha.Estado, enCola.Estado, deOtra.Estado));
     }
 
     [Fact]
@@ -232,7 +248,7 @@ public class DesplegarTests
         _servidor.Contenedores[Color.Green] = new(B, true);
         _servidor.Activo = Color.Green;
 
-        Assert.Null(await Caso.RecuperarAsync(App, default));
+        Assert.Null(await Recuperar.EjecutarAsync(App, default));
         Assert.Equal(Estado.Completado, d.Estado);
         Assert.Equal([Color.Green], _servidor.Contenedores.Keys);
     }
@@ -242,7 +258,7 @@ public class DesplegarTests
     {
         await ConBlueEnProduccionAsync();
         _servidor.Activo = null;
-        await Caso.RecuperarAsync(App, default);
+        await Recuperar.EjecutarAsync(App, default);
         Assert.Equal(Color.Blue, _servidor.Activo);
         Assert.Equal([Color.Blue], _servidor.Contenedores.Keys);
     }

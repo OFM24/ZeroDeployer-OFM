@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -49,6 +50,15 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     public Action AlConsultarActivo = () => { };
     public Action<Despliegue> AlGuardar = _ => { };
 
+    public Desplegar CrearDesplegar()
+    {
+        var (log, reloj) = (NullLogger<Desplegar>.Instance, new RelojRapido());
+        return new(new(this, this, this, reloj), new(this, this, this, new TurnosBuild(1)), new(this, this, this, reloj, log), new(this, this, this, reloj, log), this, this, log);
+    }
+
+    public Recuperar CrearRecuperar(params Aplicacion[] aplicaciones) =>
+        new(this, this, this, this, new(this, this, this, TimeProvider.System, NullLogger<Desplegar>.Instance), new Cola(aplicaciones, this, TimeProvider.System), TimeProvider.System, NullLogger<Recuperar>.Instance);
+
     public Task<CommitSha> PuntaAsync(Aplicacion app, CancellationToken ct) => Task.FromResult(Punta!);
     public Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct) => Task.FromResult(Tests());
     public Task PublicarAsync(Aplicacion app, Despliegue despliegue, CancellationToken ct) { Publicados.Add(despliegue.Estado); return Task.CompletedTask; }
@@ -91,6 +101,7 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     }
     public Task LimpiarImagenesAsync(Aplicacion app, CommitSha enUso, CancellationToken ct) => Task.CompletedTask;
     public Task LimpiarCacheAsync(CancellationToken ct) { CachesLimpiadas++; return Task.CompletedTask; }
+    public Task PrepararAsync(CancellationToken ct) => Task.CompletedTask;
     public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct)
     {
         AlConsultarActivo();

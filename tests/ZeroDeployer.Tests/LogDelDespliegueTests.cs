@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using ZeroDeployer.Application;
 using ZeroDeployer.Domain;
 
@@ -21,15 +20,12 @@ public class LogDelDespliegueTests
 
     private readonly ServidorFalso _servidor = new();
 
-    private Desplegar Caso =>
-        new(_servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, _servidor, new TurnosBuild(1), new RelojRapido(), NullLogger<Desplegar>.Instance);
-
     /// <summary>B sobre A, que está en Blue.</summary>
     private async Task<Despliegue> DesplegarSobreBlueAsync(Aplicacion? app = null, Origen origen = Origen.Manual, CancellationToken ct = default)
     {
         (_servidor.Activo, _servidor.Contenedores[Color.Blue], _servidor.Punta) = (Color.Blue, new(A, true), B);
         var d = new Despliegue(App.Nombre, B, origen, DateTime.UtcNow);
-        await Caso.EjecutarAsync(app ?? App, d, ct);
+        await _servidor.CrearDesplegar().EjecutarAsync(app ?? App, d, ct);
         return d;
     }
 
