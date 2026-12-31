@@ -13,7 +13,7 @@ public class Cola
     private readonly IRegistro _registro;
     private readonly TimeProvider _reloj;
 
-    public Cola(IEnumerable<Aplicacion> aplicaciones, IRegistro registro, TimeProvider reloj)
+    public Cola(IReadOnlyList<Aplicacion> aplicaciones, IRegistro registro, TimeProvider reloj)
     {
         (_registro, _reloj) = (registro, reloj);
         _carriles = aplicaciones.ToDictionary(a => a.Nombre, _ => Channel.CreateBounded<Despliegue>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest }, Sustituir));

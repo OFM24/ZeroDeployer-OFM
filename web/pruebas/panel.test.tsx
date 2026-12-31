@@ -14,7 +14,7 @@ import { duracion, enCurso, leerSha, resumen } from '../src/textos';
 import type { Aplicacion, Despliegue } from '../src/tipos';
 
 const SHA = 'a'.repeat(40);
-const despliegue = (cambios: Partial<Despliegue> = {}): Despliegue => ({ id: '1', aplicacion: 'demo', sha: SHA, origen: 'Webhook', estado: 'Completado', color: 'Blue', motivo: null, creado: '2026-01-01T10:00:00Z', terminado: '2026-01-01T10:01:05Z', ...cambios });
+const despliegue = (cambios: Partial<Despliegue> = {}): Despliegue => ({ id: '1', aplicacion: 'demo', sha: SHA, origen: 'Webhook', estado: 'Completado', color: 'Blue', motivo: null, creado: '2026-01-01T10:00:00Z', terminado: '2026-01-01T10:01:05Z', haTerminado: cambios.terminado !== null, ...cambios });
 const app: Aplicacion = { nombre: 'demo', repositorio: 'ofm/demo', rama: 'main', rutaSalud: '/health', drenajeSegundos: 5, memoriaMb: 200, cpus: 1, esperarTests: false, conMigracion: false, enGitHub: true, direcciones: ['http://demo.localhost'],
   activo: 'Blue', colores: [{ color: 'Blue', sha: SHA, enMarcha: true }, { color: 'Green', sha: null, enMarcha: false }], fallo: null, error: null, ultimo: null };
 
