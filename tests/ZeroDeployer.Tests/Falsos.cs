@@ -34,6 +34,8 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     public Action AntesDeCambiar = () => { };
     public Action DespuesDeCambiar = () => { };
     public Action AlRetirar = () => { };
+    public Action AlConsultarActivo = () => { };
+    public Action<Despliegue> AlGuardar = _ => { };
 
     public Task<CommitSha> PuntaAsync(Aplicacion app, CancellationToken ct) => Task.FromResult(Punta!);
     public Task<ResultadoTests> ConsultarAsync(Aplicacion app, CommitSha sha, CancellationToken ct) => Task.FromResult(Tests());
@@ -77,7 +79,11 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     }
     public Task LimpiarImagenesAsync(Aplicacion app, CommitSha enUso, CancellationToken ct) => Task.CompletedTask;
     public Task LimpiarCacheAsync(CancellationToken ct) { CachesLimpiadas++; return Task.CompletedTask; }
-    public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct) => Task.FromResult(Activo);
+    public Task<Color?> ActivoAsync(Aplicacion app, CancellationToken ct)
+    {
+        AlConsultarActivo();
+        return Task.FromResult(Activo);
+    }
     public Task CambiarAsync(Aplicacion app, Color color, CancellationToken ct)
     {
         AntesDeCambiar();
@@ -93,7 +99,11 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
     }
     public Task AvisarAsync(Despliegue terminado) { Pasos.Add($"aviso {terminado.Estado}"); return Task.CompletedTask; }
     public Task AvisarSaludAsync(Aplicacion app, string? fallo) { Pasos.Add(fallo is null ? "aviso recuperada" : "aviso caída"); return Task.CompletedTask; }
-    public void Guardar(Despliegue d) => Guardados[d.Id] = d;
+    public void Guardar(Despliegue d)
+    {
+        AlGuardar(d);
+        Guardados[d.Id] = d;
+    }
     public Despliegue? Obtener(string id) => Guardados.GetValueOrDefault(id);
     public IReadOnlyList<Despliegue> Listar(string? aplicacion, int maximo) => [.. Guardados.Values];
     public IReadOnlyList<Despliegue> SinTerminar() => Guardados.Values.Where(d => !d.HaTerminado).ToList();
