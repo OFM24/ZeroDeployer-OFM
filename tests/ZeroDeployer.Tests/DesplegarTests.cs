@@ -254,6 +254,20 @@ public class DesplegarTests
     }
 
     [Fact]
+    public async Task Al_reiniciar_un_push_que_llega_mientras_se_recupera_no_lo_pisa_el_interrumpido()
+    {
+        await ConBlueEnProduccionAsync();
+        var interrumpido = new Despliegue(App.Nombre, B, Origen.Webhook, DateTime.UtcNow).LlevarA(Estado.Construyendo, Color.Green);
+        _servidor.Guardar(interrumpido);
+        var cola = new Cola([App], _servidor, TimeProvider.System);
+        var nuevo = cola.Encolar(App, C, Origen.Webhook);
+
+        Assert.Null(await _servidor.CrearRecuperar(cola).EjecutarAsync(App, default));
+        Assert.Equal((Estado.Cancelado, Estado.EnCola), (interrumpido.Estado, nuevo.Estado));
+        Assert.Same(nuevo, await cola.LeerAsync(App, default).FirstAsync());
+    }
+
+    [Fact]
     public async Task Al_reiniciar_solo_repite_el_ultimo_que_se_pidio()
     {
         await ConBlueEnProduccionAsync();

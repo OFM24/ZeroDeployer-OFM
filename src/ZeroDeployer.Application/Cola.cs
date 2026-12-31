@@ -24,6 +24,22 @@ public class Cola
 
     public Despliegue Encolar(Aplicacion app, CommitSha sha, Origen origen)
     {
+        lock (_carriles[app.Nombre])
+            return Poner(app, sha, origen);
+    }
+
+    /// <summary>Repite uno interrumpido, salvo que ya espere otro: es posterior, y ponerlo detrás lo sustituiría.</summary>
+    public Despliegue? Repetir(Aplicacion app, CommitSha sha, Origen origen)
+    {
+        lock (_carriles[app.Nombre])
+            return EnEspera(app) is null ? Poner(app, sha, origen) : null;
+    }
+
+    /// <summary>El que espera su turno, si hay alguno.</summary>
+    public Despliegue? EnEspera(Aplicacion app) => _carriles[app.Nombre].Reader.TryPeek(out var despliegue) ? despliegue : null;
+
+    private Despliegue Poner(Aplicacion app, CommitSha sha, Origen origen)
+    {
         var despliegue = new Despliegue(app.Nombre, sha, origen, _reloj.GetUtcNow().UtcDateTime);
         _registro.Guardar(despliegue); // Antes de encolarlo: si el proceso se cae, se retoma al arrancar.
         _carriles[app.Nombre].Writer.TryWrite(despliegue);

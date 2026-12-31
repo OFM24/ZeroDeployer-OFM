@@ -87,14 +87,16 @@ public class ServidorFalso : IGit, ITests, IEstadoCommit, IVariables, IContenedo
         );
     }
 
-    public Recuperar CrearRecuperar(params Aplicacion[] aplicaciones) =>
+    public Recuperar CrearRecuperar(params Aplicacion[] aplicaciones) => CrearRecuperar(new Cola(aplicaciones, this, TimeProvider.System));
+
+    public Recuperar CrearRecuperar(Cola cola) =>
         new(
             this,
             this,
             this,
             this,
             new(this, this, this, TimeProvider.System, NullLogger<Desplegar>.Instance),
-            new Cola(aplicaciones, this, TimeProvider.System),
+            cola,
             TimeProvider.System,
             NullLogger<Recuperar>.Instance
         );

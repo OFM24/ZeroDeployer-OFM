@@ -22,11 +22,13 @@ public class Recuperar(
     /// Devuelve la ruta a una aplicación que la haya perdido, borra lo que dejó a medias un despliegue interrumpido y vuelve a
     /// encolar el que hay que repetir.
     /// </summary>
-    /// <returns>El que se repite, o null si no hace falta.</returns>
+    /// <returns>El que se repite, o null si no hace falta o ya espera uno posterior.</returns>
     public async Task<Despliegue?> EjecutarAsync(Aplicacion app, CancellationToken ct)
     {
         var activo = await proxy.ActivoAsync(app, ct) ?? await DevolverRutaAsync(app, ct);
-        var interrumpidos = registro.SinTerminar().Where(d => d.Aplicacion == app.Nombre).OrderBy(d => d.Id).ToList();
+        var sinTerminar = registro.SinTerminar();
+        var recienPedido = cola.EnEspera(app)?.Id; // Ha llegado después de arrancar: no se ha interrumpido.
+        var interrumpidos = sinTerminar.Where(d => d.Aplicacion == app.Nombre && d.Id != recienPedido).OrderBy(d => d.Id).ToList();
         activo = await CompletarVueltaAtrasAsync(app, activo, interrumpidos, ct);
         // Si la activa no está sana, la otra puede ser la única que funciona. El siguiente despliegue la sustituirá.
         if (activo is { } atiende && await sonda.ProbarAsync(app, atiende, ct) is null)
@@ -34,7 +36,7 @@ public class Recuperar(
 
         await CerrarAsync(app, activo, interrumpidos, ct);
         // Solo el último: los anteriores ya los había sustituido.
-        return interrumpidos.LastOrDefault() is { Estado: Estado.Cancelado } ultimo ? cola.Encolar(app, ultimo.Sha, ultimo.Origen) : null;
+        return interrumpidos.LastOrDefault() is { Estado: Estado.Cancelado } ultimo ? cola.Repetir(app, ultimo.Sha, ultimo.Origen) : null;
     }
 
     /// <returns>El color que vuelve a atender, o null si no está claro cuál debe ser.</returns>
